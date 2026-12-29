@@ -1,0 +1,88 @@
+schema_version = 1
+backend = "limits"
+
+# --- Otevřené soubory (Wine / Proton esync & fsync) ---
+
+[[entries]]
+key = "limits.nofile_soft"
+category = "files"
+label = "Open Files Limit (soft)"
+type = "int"
+min = 1024
+max = 1048576
+scope = "session"
+risk = "safe"
+description = "Měkký limit počtu současně otevřených deskriptorů souborů na proces. Vyšší hodnota zabraňuje problémům u starších her přes Wine/Proton (esync)."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "65536", label = "65536 – Rozumný desktop/herní základ" },
+ { value = "524288", label = "524288 – Vysoký limit (běžné na novějších distribucích)" },
+]
+
+[[entries]]
+key = "limits.nofile_hard"
+category = "files"
+label = "Open Files Limit (hard)"
+type = "int"
+min = 4096
+max = 1048576
+scope = "session"
+risk = "safe"
+description = "Tvrdý strop počtu otevřených deskriptorů souborů, který si proces může sám zvýšit."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "524288", label = "524288 – Doporučeno pro Steam / Proton" },
+ { value = "1048576", label = "1048576 – Maximum pro náročné pracovní zátěže" },
+]
+
+# --- Zamykání paměti (nízká latence / audio) ---
+
+[[entries]]
+key = "limits.memlock"
+category = "memory"
+label = "Locked Memory Limit (KiB)"
+type = "enum"
+allowed_values = ["default", "65536", "524288", "unlimited"]
+scope = "session"
+risk = "tradeoff"
+description = "Množství paměti, kterou může proces zamknout v RAM (bez swapování). Užitečné pro audio (PipeWire/JACK) a některé aplikace s nízkou latencí."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "65536", label = "65536 KiB (64 MiB) – Konzervativní" },
+ { value = "524288", label = "524288 KiB (512 MiB) – Audio a hry" },
+ { value = "unlimited", label = "unlimited – Bez limitu (vyžaduje důvěru k aplikacím)" },
+]
+
+# --- Plánovací priority (audio / nízká latence) ---
+
+[[entries]]
+key = "limits.nice"
+category = "scheduling"
+label = "Max Nice Priority"
+type = "int"
+min = -20
+max = 0
+scope = "session"
+risk = "tradeoff"
+description = "Nejvyšší priorita plánovače (nižší číslo = vyšší priorita), kterou si uživatel smí nastavit (např. přes GameMode nebo ručně)."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "-10", label = "-10 – Mírné upřednostnění interaktivních procesů" },
+ { value = "-15", label = "-15 – Silné upřednostnění (např. pro audio/hry)" },
+]
+
+[[entries]]
+key = "limits.rtprio"
+category = "scheduling"
+label = "Max Real-Time Priority"
+type = "int"
+min = 0
+max = 99
+scope = "session"
+risk = "expert"
+description = "Maximální real-time priorita pro uživatelské procesy. Příliš vysoká hodnota může při chybě aplikace způsobit zatuhnutí desktopu."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "20", label = "20 – Nízká RT priorita (bezpečný základ)" },
+ { value = "95", label = "95 – Audio / PipeWire real-time režim" },
+]  

@@ -1,0 +1,92 @@
+schema_version = 1
+backend = "sysfs"
+
+# --- Transparent Hugepages (THP) ---
+
+[[entries]]
+key = "transparent_hugepage.enabled"
+category = "memory"
+label = "THP Mode"
+path = "/sys/kernel/mm/transparent_hugepage/enabled"
+type = "enum"
+allowed_values = ["default", "always", "madvise", "never"]
+scope = "runtime_and_boot"
+risk = "safe"
+description = "Režim přidělování Transparent Hugepages. 'madvise' často nabízí dobrý kompromis mezi výkonem a plynulostí."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "always", label = "always – Vždy zapnuto" },
+ { value = "madvise", label = "madvise – Jen na vyžádání aplikace (vyvážené)" },
+ { value = "never", label = "never – Vypnuto (někdy nižší špičky latence)" },
+]
+
+[[entries]]
+key = "transparent_hugepage.defrag"
+category = "memory"
+label = "THP Defrag"
+path = "/sys/kernel/mm/transparent_hugepage/defrag"
+type = "enum"
+allowed_values = ["default", "always", "defer", "defer+madvise", "madvise", "never"]
+scope = "runtime_and_boot"
+risk = "tradeoff"
+description = "Jak jádro reaguje, když není dostupná souvislá velká stránka. 'defer+madvise' nebo 'madvise' omezují synchronní záseky."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "madvise", label = "madvise – Defragmentovat jen pro MADV_HUGEPAGE" },
+ { value = "defer", label = "defer – Odložit na pozadí (khugepaged)" },
+ { value = "defer+madvise", label = "defer+madvise – Odložit + madvise" },
+ { value = "never", label = "never – Bez synchronní defragmentace" },
+]
+
+# --- khugepaged (démon správy THP na pozadí) ---
+
+[[entries]]
+key = "khugepaged.defrag"
+category = "memory"
+label = "khugepaged Defrag"
+path = "/sys/kernel/mm/transparent_hugepage/khugepaged/defrag"
+type = "int"
+min = 0
+max = 1
+scope = "runtime_and_boot"
+risk = "tradeoff"
+description = "Zda má vlákno khugepaged na pozadí aktivně defragmentovat paměť pro skládání hugepages."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "0", label = "0 – Vypnuto (nižší zátěž na pozadí)" },
+ { value = "1", label = "1 – Zapnuto" },
+]
+
+[[entries]]
+key = "khugepaged.pages_to_scan"
+category = "memory"
+label = "khugepaged Pages to Scan"
+path = "/sys/kernel/mm/transparent_hugepage/khugepaged/pages_to_scan"
+type = "int"
+min = 128
+max = 16384
+scope = "runtime_and_boot"
+risk = "expert"
+description = "Počet 4KiB stránek, které khugepaged projde během jednoho cyklu skenování."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "4096", label = "4096 – Běžný výchozí základ" },
+ { value = "1024", label = "1024 – Menší skeny po dávkách" },
+]
+
+[[entries]]
+key = "khugepaged.scan_sleep_millisecs"
+category = "memory"
+label = "khugepaged Scan Sleep (ms)"
+path = "/sys/kernel/mm/transparent_hugepage/khugepaged/scan_sleep_millisecs"
+type = "int"
+min = 1000
+max = 60000
+scope = "runtime_and_boot"
+risk = "expert"
+description = "Prodleva v milisekundách mezi cykly skenování khugepaged."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "10000", label = "10000 ms – Běžný výchozí základ" },
+ { value = "30000", label = "30000 ms – Méně časté skenování" },
+]  

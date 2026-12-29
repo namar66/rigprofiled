@@ -1,0 +1,34 @@
+schema_version = 1
+name = "gaming-balanced"
+description = "Balanced desktop gaming profile focused on Proton/Wine compatibility and frame pacing without weakening kernel security."
+max_risk = "tradeoff"
+allow_unsafe_overrides = false
+
+[settings.sysctl]
+# Paměť a plynulost (ZRAM-friendly základ; při čistém diskovém swapu je vhodnější nižší swappiness)
+"vm.max_map_count" = "1048576"
+"vm.page-cluster" = "0"
+"vm.vfs_cache_pressure" = "50"
+"vm.compaction_proactiveness" = "0"
+
+# Zlepšení frame pacingu u her provádějících split locks (bez zásahu do mitigations/ASLR)
+"kernel.split_lock_mitigate" = "0"
+
+# Síťová odezva a propustnost
+"net.core.default_qdisc" = "fq"
+"net.ipv4.tcp_congestion_control" = "bbr"
+"net.ipv4.tcp_fastopen" = "1"
+
+[settings.sysfs]
+"transparent_hugepage.enabled" = "madvise"
+"transparent_hugepage.defrag" = "defer+madvise"
+
+[settings.limits]
+"limits.nofile_soft" = "65536"
+"limits.nofile_hard" = "524288"
+"limits.memlock" = "524288"
+
+[settings.network_resolver]
+# Zachová lokální LAN discovery (mDNS např. pro KDE Connect / tiskárny), vypne jen zastaralý LLMNR
+"dns.llmnr" = "no"
+"dns.cache" = "yes"  

@@ -1,0 +1,38 @@
+schema_version = 1
+name = "desktop-hardening"
+description = "Hardened desktop profile reducing kernel and network exposure while keeping everyday apps and gaming usable."
+max_risk = "tradeoff"
+allow_unsafe_overrides = false
+
+[settings.sysctl]
+# Jádro a procesní izolace
+"kernel.kptr_restrict" = "2"
+"kernel.dmesg_restrict" = "1"
+"kernel.yama.ptrace_scope" = "1"
+"net.core.bpf_jit_harden" = "2"
+"kernel.split_lock_mitigate" = "1"
+
+# Návrat paměťových ladění na výchozí hodnoty distribuce (pro předvídatelné chování)
+"vm.compaction_proactiveness" = "default"
+"vm.max_map_count" = "default"
+
+# Síťový základ
+"net.ipv4.tcp_fastopen" = "1"
+
+[settings.sysfs]
+"transparent_hugepage.enabled" = "madvise"
+"transparent_hugepage.defrag" = "default"
+
+[settings.limits]
+"limits.memlock" = "default"
+"limits.nofile_soft" = "default"
+"limits.nofile_hard" = "default"
+
+[settings.network_resolver]
+# Striktní ověřování a šifrování DNS (vyžaduje upstream server s podporou DoT a korektní síť pro DNSSEC)
+"dns.dnssec" = "yes"
+"dns.over_tls" = "yes"
+# Omezení lokálního odhalování zařízení v síti
+"dns.mdns" = "resolve"
+"dns.llmnr" = "no"
+"dns.cache" = "no-negative"  

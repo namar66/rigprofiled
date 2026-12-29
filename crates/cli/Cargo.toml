@@ -1,0 +1,25 @@
+[package]
+name = "rigprofilectl"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "rigprofilectl"
+path = "src/main.rs"
+
+[dependencies]
+rigprofiled-core.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+fs4.workspace = true
+
+[lints]
+workspace = true  

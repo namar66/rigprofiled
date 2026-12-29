@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+ <vendor>rigprofiled</vendor>
+ <vendor_url>https://github.com/namar66/rigprofiled</vendor_url>
+
+ <action id="io.github.namar66.rigprofiled.apply">
+ <description>Apply a rigprofiled system profile</description>
+ <description xml:lang="cs">Použít systémový profil rigprofiled</description>
+ <message>Authentication is required to apply a rigprofiled system profile.</message>
+ <message xml:lang="cs">K použití systémového profilu rigprofiled je vyžadováno ověření.</message>
+ <defaults>
+ <allow_any>auth_admin</allow_any>
+ <allow_inactive>auth_admin</allow_inactive>
+ <allow_active>auth_admin_keep</allow_active>
+ </defaults>
+ <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/rigprofilectl</annotate>
+ <annotate key="org.freedesktop.policykit.exec.allow_gui">false</annotate>
+ </action>
+
+ <action id="io.github.namar66.rigprofiled.rollback">
+ <description>Roll back rigprofiled changes</description>
+ <description xml:lang="cs">Vrátit zpět změny provedené nástrojem rigprofiled</description>
+ <message>Authentication is required to roll back rigprofiled system changes.</message>
+ <message xml:lang="cs">K vrácení změn nástroje rigprofiled je vyžadováno ověření.</message>
+ <defaults>
+ <allow_any>auth_admin</allow_any>
+ <allow_inactive>auth_admin</allow_inactive>
+ <allow_active>auth_admin_keep</allow_active>
+ </defaults>
+ <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/rigprofilectl</annotate>
+ <annotate key="org.freedesktop.policykit.exec.allow_gui">false</annotate>
+ </action>
+
+ <action id="io.github.namar66.rigprofiled.reset">
+ <description>Reset system settings to distribution defaults</description>
+ <description xml:lang="cs">Obnovit výchozí hodnoty distribuce</description>
+ <message>Authentication is required to remove rigprofiled drop-ins and restore distribution defaults.</message>
+ <message xml:lang="cs">K odstranění konfigurací rigprofiled a obnovení výchozích hodnot distribuce je vyžadováno ověření.</message>
+ <defaults>
+ <allow_any>auth_admin</allow_any>
+ <allow_inactive>auth_admin</allow_inactive>
+ <allow_active>auth_admin_keep</allow_active>
+ </defaults>
+ <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/rigprofilectl</annotate>
+ <annotate key="org.freedesktop.policykit.exec.allow_gui">false</annotate>
+ </action>
+</policyconfig>  

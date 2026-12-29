@@ -1,0 +1,88 @@
+schema_version = 1
+backend = "network_resolver"
+
+# --- Šifrování a ověřování DNS ---
+
+[[entries]]
+key = "dns.dnssec"
+category = "security"
+label = "DNSSEC Validation"
+type = "enum"
+allowed_values = ["default", "no", "allow-downgrade", "yes"]
+scope = "runtime_and_boot"
+risk = "tradeoff"
+description = "Kryptografické ověřování DNS záznamů. Režim 'yes' může občas selhat na hotelových/veřejných Wi-Fi nebo špatně nastavených domácích routerech."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "no", label = "no – Vypnuto" },
+ { value = "allow-downgrade", label = "allow-downgrade – Ověřovat, pokud to síť podporuje" },
+ { value = "yes", label = "yes – Vynutit (nejvyšší bezpečnost)" },
+]
+
+[[entries]]
+key = "dns.over_tls"
+category = "security"
+label = "DNS-over-TLS (DoT)"
+type = "enum"
+allowed_values = ["default", "no", "opportunistic", "yes"]
+scope = "runtime_and_boot"
+risk = "tradeoff"
+description = "Šifrování DNS dotazů proti odposlechu a podvržení. 'opportunistic' funguje i bez ručního nastavování serverů s podporou DoT."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "no", label = "no – Vypnuto (klasické UDP/TCP DNS)" },
+ { value = "opportunistic", label = "opportunistic – Šifrovat, pokud to DNS server umí" },
+ { value = "yes", label = "yes – Vynutit šifrované DNS (vyžaduje kompatibilní server)" },
+]
+
+# --- Lokální objevování zařízení (LAN) ---
+
+[[entries]]
+key = "dns.mdns"
+category = "discovery"
+label = "Multicast DNS (mDNS)"
+type = "enum"
+allowed_values = ["default", "no", "resolve", "yes"]
+scope = "runtime_and_boot"
+risk = "safe"
+description = "Objevování zařízení v lokální síti (*.local) – tiskárny, NAS, KDE Connect. Vypnutí zmenšuje útočnou plochu na veřejných sítích."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "no", label = "no – Vypnuto (vhodné pro hardening / veřejné Wi-Fi)" },
+ { value = "resolve", label = "resolve – Pouze dotazy, neoznamovat se v síti" },
+ { value = "yes", label = "yes – Plně zapnuto" },
+]
+
+[[entries]]
+key = "dns.llmnr"
+category = "discovery"
+label = "LLMNR"
+type = "enum"
+allowed_values = ["default", "no", "resolve", "yes"]
+scope = "runtime_and_boot"
+risk = "safe"
+description = "Starší protokol pro lokální překlad jmen v síti, často zneužívaný při útocích na lokální síti. Na moderním desktopu se obvykle doporučuje vypnout."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "no", label = "no – Vypnuto (doporučeno)" },
+ { value = "resolve", label = "resolve – Pouze dotazy" },
+ { value = "yes", label = "yes – Plně zapnuto" },
+]
+
+# --- Caching a odezva ---
+
+[[entries]]
+key = "dns.cache"
+category = "performance"
+label = "Local DNS Cache"
+type = "enum"
+allowed_values = ["default", "no", "no-negative", "yes"]
+scope = "runtime_and_boot"
+risk = "safe"
+description = "Místní cache DNS dotazů pro rychlejší opakované připojování. 'no-negative' necachuje neúspěšné překlady při výpadku sítě."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "yes", label = "yes – Zapnuto" },
+ { value = "no-negative", label = "no-negative – Cachovat jen úspěšné dotazy" },
+ { value = "no", label = "no – Vypnuto" },
+]  

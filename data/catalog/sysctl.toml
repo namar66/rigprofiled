@@ -1,0 +1,223 @@
+schema_version = 1
+backend = "sysctl"
+
+# --- Paměť a správa swapu ---
+
+[[entries]]
+key = "vm.swappiness"
+category = "memory"
+label = "Swappiness"
+type = "int"
+min = 0
+max = 200
+scope = "runtime_and_boot"
+risk = "safe"
+description = "Jak agresivně jádro přesouvá neaktivní stránky paměti do swapu nebo ZRAM."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "10", label = "10 – Preferovat RAM (diskový swap)" },
+ { value = "60", label = "60 – Vyvážené" },
+ { value = "150", label = "150 – Agresivní (vhodné pro ZRAM)" },
+ { value = "180", label = "180 – Velmi agresivní (čistý ZRAM)" },
+]
+
+[[entries]]
+key = "vm.page-cluster"
+category = "memory"
+label = "Swap Page Cluster"
+type = "int"
+min = 0
+max = 16
+scope = "runtime_and_boot"
+risk = "safe"
+description = "Počet stránek čtených ze swapu najednou (mocnina 2). Pro ZRAM bývá nejvhodnější 0."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "0", label = "0 – Jedna stránka (ideální pro ZRAM)" },
+ { value = "1", label = "1 – Dvě stránky (rychlé NVMe)" },
+ { value = "3", label = "3 – Osm stránek (klasický výchozí stav)" },
+]
+
+[[entries]]
+key = "vm.max_map_count"
+category = "memory"
+label = "Max Memory Map Count"
+type = "int"
+min = 65530
+max = 2147483647
+scope = "runtime_and_boot"
+risk = "safe"
+description = "Maximální počet oblastí virtuální paměti na proces. Vyšší hodnota je nutná pro řadu moderních her přes Wine/Proton."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "262144", label = "262144 – Zvýšený základ" },
+ { value = "1048576", label = "1048576 – Herní standard (Steam/Proton)" },
+ { value = "2147483642", label = "2147483642 – Maximální běžně používaná hodnota" },
+]
+
+[[entries]]
+key = "vm.compaction_proactiveness"
+category = "memory"
+label = "Compaction Proactiveness"
+type = "int"
+min = 0
+max = 100
+scope = "runtime_and_boot"
+risk = "tradeoff"
+description = "Intenzita proaktivního defragmentování paměti na pozadí. Nižší hodnota může omezit občasné záseky (stuttering)."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "0", label = "0 – Vypnuto (nižší režie na pozadí)" },
+ { value = "20", label = "20 – Výchozí jádro" },
+]
+
+[[entries]]
+key = "vm.vfs_cache_pressure"
+category = "memory"
+label = "VFS Cache Pressure"
+type = "int"
+min = 1
+max = 500
+scope = "runtime_and_boot"
+risk = "safe"
+description = "Tendence jádra uvolňovat cache adresářů a inodů. Nižší hodnota zrychluje práci se soubory a spouštění aplikací."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "50", label = "50 – Déle držet cache metadat" },
+ { value = "100", label = "100 – Vyvážené" },
+]
+
+# --- Jádro a herní kompatibilita ---
+
+[[entries]]
+key = "kernel.split_lock_mitigate"
+category = "kernel"
+label = "Split Lock Mitigation"
+type = "int"
+min = 0
+max = 1
+scope = "runtime_and_boot"
+risk = "tradeoff"
+description = "Při hodnotě 1 jádro zpomaluje procesy provádějící nezarovnané atomické operace (split locks). Vypnutí může výrazně zlepšit frame pacing u některých her."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "1", label = "1 – Zapnuto (striktní ochrana proti DoS)" },
+ { value = "0", label = "0 – Vypnuto (lepší herní odezva)" },
+]
+
+# --- Hardening (bez rozbití desktopu a her) ---
+
+[[entries]]
+key = "kernel.kptr_restrict"
+category = "hardening"
+label = "Kernel Pointer Restriction"
+type = "int"
+min = 0
+max = 2
+scope = "runtime_and_boot"
+risk = "safe"
+description = "Skrývá adresy jádra v /proc a logu před neprivilegovanými uživateli."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "1", label = "1 – Skrýt pro běžné uživatele" },
+ { value = "2", label = "2 – Skrýt vždy (včetně rootu bez omezení)" },
+]
+
+[[entries]]
+key = "kernel.dmesg_restrict"
+category = "hardening"
+label = "Restrict dmesg Access"
+type = "int"
+min = 0
+max = 1
+scope = "runtime_and_boot"
+risk = "safe"
+description = "Omezuje čtení kernel ring bufferu (dmesg) pro běžné uživatele."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "0", label = "0 – Volný přístup" },
+ { value = "1", label = "1 – Pouze privilegovaní uživatelé" },
+]
+
+[[entries]]
+key = "kernel.yama.ptrace_scope"
+category = "hardening"
+label = "Yama ptrace Scope"
+type = "int"
+min = 1
+max = 3
+scope = "runtime_and_boot"
+risk = "tradeoff"
+description = "Omezuje ladění a čtení paměti jiných procesů. Bezpečný profil drží minimum na 1; hodnota 2 může komplikovat některé debuggery."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "1", label = "1 – Pouze potomkovské procesy (doporučeno)" },
+ { value = "2", label = "2 – Pouze admin (CAP_SYS_PTRACE)" },
+]
+
+[[entries]]
+key = "net.core.bpf_jit_harden"
+category = "hardening"
+label = "BPF JIT Hardening"
+type = "int"
+min = 0
+max = 2
+scope = "runtime_and_boot"
+risk = "tradeoff"
+description = "Ochrana BPF JIT kompilátoru proti spekulativním útokům a sprayingu. Hodnota 2 má drobný výkonnostní dopad na eBPF zátěž."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "0", label = "0 – Vypnuto" },
+ { value = "1", label = "1 – Pro neprivilegované uživatele" },
+ { value = "2", label = "2 – Pro všechny uživatele" },
+]
+
+# --- Síťová latence a propustnost ---
+
+[[entries]]
+key = "net.core.default_qdisc"
+category = "network"
+label = "Default Queueing Discipline"
+type = "enum"
+allowed_values = ["default", "fq_codel", "fq", "cake"]
+scope = "runtime_and_boot"
+risk = "safe"
+description = "Výchozí algoritmus správy síťových front. Pro BBR se typicky doporučuje 'fq'."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "fq_codel", label = "fq_codel – Nízká latence (běžný default)" },
+ { value = "fq", label = "fq – Fair Queue (vhodné k BBR)" },
+ { value = "cake", label = "cake – Proti bufferbloatu" },
+]
+
+[[entries]]
+key = "net.ipv4.tcp_congestion_control"
+category = "network"
+label = "TCP Congestion Control"
+type = "enum"
+allowed_values = ["default", "cubic", "bbr"]
+scope = "runtime_and_boot"
+risk = "safe"
+description = "Algoritmus řízení zahlcení TCP spojení (vyžaduje dostupný modul jádra)."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "cubic", label = "cubic – Klasický stabilní výchozí algoritmus" },
+ { value = "bbr", label = "bbr – Lepší propustnost a odezva na ztrátových linkách" },
+]
+
+[[entries]]
+key = "net.ipv4.tcp_fastopen"
+category = "network"
+label = "TCP Fast Open"
+type = "int"
+min = 0
+max = 3
+scope = "runtime_and_boot"
+risk = "safe"
+description = "Umožňuje posílat data už v prvním SYN paketu (1 = klient, 2 = server, 3 = obojí)."
+presets = [
+ { value = "default", label = "Výchozí distribuce" },
+ { value = "0", label = "0 – Vypnuto" },
+ { value = "1", label = "1 – Pouze klient (běžné pro desktop)" },
+ { value = "3", label = "3 – Klient i server" },
+]  
