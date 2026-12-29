@@ -65,6 +65,10 @@ enum Commands {
  Plan {
  /// Název profilu (např. `gaming-balanced`, `desktop-hardening`).
  profile: String,
+
+ /// Zobrazí i klíče, které se nemění (`=`).
+ #[arg(long)]
+ show_unchanged: bool,
  },
 
  /// Aplikuje vybraný profil s transakčním LIFO rollbackem při chybě.
@@ -116,7 +120,7 @@ fn main() -> Result<()> {
  match &cli.command {
  Commands::List => cmd_list(&cli),
  Commands::Status => cmd_status(&cli),
- Commands::Plan { profile } => cmd_plan(&cli, profile),
+ Commands::Plan { profile, show_unchanged } => cmd_plan(&cli, profile, *show_unchanged),
  Commands::Apply {
  profile,
  allow_unsafe_overrides,
@@ -215,7 +219,7 @@ fn cmd_status(cli: &Cli) -> Result<()> {
  Ok(())
 }
 
-fn cmd_plan(cli: &Cli, profile_name: &str) -> Result<()> {
+fn cmd_plan(cli: &Cli, profile_name: &str, show_unchanged: bool) -> Result<()> {
  let catalog = load_catalog(&cli.catalog_dir)?;
  let profile = load_single_profile(cli, profile_name)?;
  let policy = PolicyEngine::new(profile.policy_config());
@@ -239,7 +243,7 @@ fn cmd_plan(cli: &Cli, profile_name: &str) -> Result<()> {
  return Ok(());
  }
 
- print_plan_human(&tx_plan);
+ print_plan_human(&tx_plan, show_unchanged);
  Ok(())
 }
 
@@ -396,12 +400,32 @@ fn acquire_lock(lock_path: &Path) -> Result<File> {
  Ok(file)
 }
 
-fn print_plan_human(tx_plan: &TransactionPlan) {
+fn print_plan_human(tx_plan: &TransactionPlan, show_unchanged: bool) {
  println!("Plan for profile '{}':", tx_plan.profile_name);
 
+ let mut hidden_unchanged = 0usize;
+ let mut printed_any = false;
+
  for plan in &tx_plan.plans {
+ let visible_diffs: Vec<_> = plan
+ .diffs
+ .iter()
+ .filter(|d| {
+ if !show_unchanged && d.action == ChangeAction::Unchanged {
+ hidden_unchanged += 1;
+ return false;
+ }
+ true
+ })
+ .collect();
+
+ if visible_diffs.is_empty() {
+ continue;
+ }
+
+ printed_any = true;
  println!(" [{}]", plan.backend);
- for diff in &plan.diffs {
+ for diff in visible_diffs {
  let symbol = match diff.action {
  ChangeAction::Set => "+",
  ChangeAction::RestoreDefault => "-",
@@ -418,6 +442,13 @@ fn print_plan_human(tx_plan: &TransactionPlan) {
  println!(" ({reason})");
  }
  }
+ }
+
+ if !printed_any {
+ println!(" No changes needed.");
+ }
+ if hidden_unchanged > 0 {
+ println!("({hidden_unchanged} unchanged key(s) hidden; use --show-unchanged to display)");
  }
 
  for warn in &tx_plan.warnings {
