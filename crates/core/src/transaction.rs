@@ -170,10 +170,12 @@ impl<'a> TransactionRunner<'a> {
  let mut warnings = self.validate(settings)?;
  warnings.extend(self.ensure_baseline(settings, baseline, kernel_release)?);
 
+ let effective_settings = expand_with_managed_defaults(settings, baseline, self.catalog);
+
  let mut plans = Vec::new();
  let mut requires_reboot = false;
 
- for (&backend_kind, kv) in settings {
+ for (&backend_kind, kv) in &effective_settings {
  let backend = self
  .backends
  .get(&backend_kind)
@@ -305,6 +307,29 @@ impl<'a> TransactionRunner<'a> {
 
  (summary, rollback_errors)
  }
+}
+
+/// Doplní všechny klíče dříve zachycené v `baseline` (které stále existují v katalogu),
+/// pokud je cílový profil neuvádí, s požadovanou hodnotou `"default"`.
+fn expand_with_managed_defaults(
+ settings: &ProfileSettings,
+ baseline: &BaselineStore,
+ catalog: &Catalog,
+) -> ProfileSettings {
+ let mut effective = settings.clone();
+
+ for (&backend_kind, backend_baseline) in &baseline.backends {
+ let target = effective.entry(backend_kind).or_default();
+ for key in backend_baseline.entries.keys() {
+ if catalog.get(backend_kind, key).is_some() {
+ target
+ .entry(key.clone())
+ .or_insert_with(|| crate::catalog::DEFAULT_VALUE.to_string());
+ }
+ }
+ }
+
+ effective
 }
 
 #[cfg(test)]
@@ -788,4 +813,62 @@ mod tests {
  ]
  );
  }
-}  
+
+ #[test]
+ fn plan_restores_previously_managed_keys_omitted_from_new_profile() {
+ let catalog = test_catalog();
+ let policy = PolicyEngine::default();
+ let events = Arc::new(Mutex::new(Vec::new()));
+
+ let mut runner = TransactionRunner::new(&catalog, &policy);
+ runner.register_backend(Box::new(
+ MockBackend::new(BackendKind::Sysctl, Arc::clone(&events))
+ .with_default("vm.swappiness", "60"),
+ ));
+ runner.register_backend(Box::new(
+ MockBackend::new(BackendKind::Kargs, Arc::clone(&events))
+ .with_default("preempt", "default"),
+ ));
+
+ // 1. První profil nastaví sysctl i kargs
+ let mut gaming = ProfileSettings::new();
+ gaming
+ .entry(BackendKind::Sysctl)
+ .or_default()
+ .insert("vm.swappiness".to_string(), "150".to_string());
+ gaming
+ .entry(BackendKind::Kargs)
+ .or_default()
+ .insert("preempt".to_string(), "full".to_string());
+
+ let mut baseline = BaselineStore::default();
+ let first_plan = runner
+ .plan("gaming", &gaming, &mut baseline, Some("6.12.0"))
+ .unwrap();
+ assert_eq!(first_plan.plans.len(), 2);
+
+ // 2. Druhý profil obsahuje jen sysctl -> kargs se musí automaticky vrátit na default
+ let mut hardening = ProfileSettings::new();
+ hardening
+ .entry(BackendKind::Sysctl)
+ .or_default()
+ .insert("vm.swappiness".to_string(), "10".to_string());
+
+ let second_plan = runner
+ .plan("hardening", &hardening, &mut baseline, Some("6.12.0"))
+ .unwrap();
+
+ let kargs_plan = second_plan
+ .plans
+ .iter()
+ .find(|p| p.backend == BackendKind::Kargs)
+ .expect("kargs plan must be included to restore omitted key");
+ let preempt_diff = kargs_plan
+ .diffs
+ .iter()
+ .find(|d| d.key == "preempt")
+ .expect("preempt diff must exist");
+ assert_eq!(preempt_diff.desired.as_deref(), Some("default"));
+ }
+}
+
