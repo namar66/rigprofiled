@@ -1,6 +1,8 @@
 //! Jádro systému `rigprofiled`: deklarativní katalogy, bezpečnostní politika,
 //! správa baseline snapshotů, profily a transakční backendy.
 
+#![allow(missing_docs, clippy::missing_errors_doc)] // TODO: odstranit po doplnění doc komentářů
+
 pub mod backends;
 pub mod baseline;
 pub mod catalog;
@@ -66,6 +68,6 @@ mod tests {
 
  let settings = ProfileSettings::new();
  let warnings = runner.validate(&settings).unwrap();
- assert!(warnings.is_empty());
+ assert_eq!(warnings, [] as [String; 0]);
  }
 }  

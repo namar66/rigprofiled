@@ -40,7 +40,7 @@ pub enum TransactionError {
  backend: BackendKind,
  key: String,
  #[source]
- source: CatalogError,
+ source: Box<CatalogError>,
  },
 
  #[error("policy check failed: {0}")]
@@ -94,7 +94,7 @@ impl<'a> TransactionRunner<'a> {
  .map_err(|source| TransactionError::Catalog {
  backend: backend_kind,
  key: key.clone(),
- source,
+ source: Box::new(source),
  })?;
 
  match self.policy.check(backend_kind, entry, value)? {
@@ -702,7 +702,7 @@ mod tests {
  ..
  } => {
  assert_eq!(failed_backend, BackendKind::Sysfs);
- assert!(rollback_errors.is_empty());
+ assert_eq!(rollback_errors, [] as [String; 0]);
  }
  other => panic!("unexpected error variant: {other:?}"),
  }

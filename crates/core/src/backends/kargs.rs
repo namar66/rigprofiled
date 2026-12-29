@@ -70,7 +70,7 @@ impl KargsBackend {
  parse_cmdline(&raw)
  }
 
- fn run_command(&self, bin: &Path, args: &[String]) -> Result<(), BackendError> {
+ fn run_command(bin: &Path, args: &[String]) -> Result<(), BackendError> {
  let output = Command::new(bin)
  .args(args)
  .output()
@@ -107,7 +107,7 @@ impl KargsBackend {
  None => args.push(format!("--delete-if-present={key}")),
  }
  }
- self.run_command(&self.paths.rpm_ostree_bin, &args)
+ Self::run_command(&self.paths.rpm_ostree_bin, &args)
  }
  KargsProvider::Grubby => {
  let mut to_add = Vec::new();
@@ -126,7 +126,7 @@ impl KargsBackend {
  if !to_add.is_empty() {
  args.push(format!("--args={}", to_add.join(" ")));
  }
- self.run_command(&self.paths.grubby_bin, &args)
+ Self::run_command(&self.paths.grubby_bin, &args)
  }
  }
  }

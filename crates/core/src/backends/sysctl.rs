@@ -499,13 +499,13 @@ mod tests {
 
  #[test]
  fn parse_sysctl_conf_handles_comments_and_dash_prefix() {
- let input = r#"
+ let input = r"
  # komentář
  ; jiný komentář
  vm.swappiness = 60
  -kernel.split_lock_mitigate = 0
  net.core.default_qdisc = fq
- "#;
+ ";
 
  let parsed = parse_sysctl_conf(input);
  assert_eq!(

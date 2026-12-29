@@ -200,7 +200,7 @@ fn create_temp_file(parent: &Path, target_path: &Path) -> Result<(PathBuf, File)
  .open(&tmp_path)
  {
  Ok(file) => return Ok((tmp_path, file)),
- Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+ Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {},
  Err(source) => {
  return Err(BaselineError::Io {
  path: tmp_path.display().to_string(),

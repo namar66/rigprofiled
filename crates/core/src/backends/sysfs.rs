@@ -81,12 +81,12 @@ impl SysfsBackend {
  Self { paths, key_paths }
  }
 
- fn read_sysfs_value(&self, path: &Path) -> Option<String> {
+ fn read_sysfs_value(path: &Path) -> Option<String> {
  let raw = fs::read_to_string(path).ok()?;
  parse_sysfs_value(&raw)
  }
 
- fn write_sysfs_value(&self, path: &Path, value: &str) -> Result<(), BackendError> {
+ fn write_sysfs_value(path: &Path, value: &str) -> Result<(), BackendError> {
  let mut payload = value.to_string();
  payload.push('\n');
  fs::write(path, payload).map_err(|source| BackendError::Io {
@@ -280,7 +280,7 @@ impl Backend for SysfsBackend {
  let mut out = BTreeMap::new();
  for &key in keys {
  if let Some(path) = self.key_paths.get(key)
- && let Some(val) = self.read_sysfs_value(path)
+ && let Some(val) = Self::read_sysfs_value(path)
  {
  out.insert(key.to_string(), val);
  }
@@ -302,7 +302,7 @@ impl Backend for SysfsBackend {
 
  if let Some(entry) = tmpfiles_defaults.get(path) {
  out.insert(key.to_string(), entry.clone());
- } else if let Some(value) = self.read_sysfs_value(path) {
+ } else if let Some(value) = Self::read_sysfs_value(path) {
  out.insert(
  key.to_string(),
  BaselineEntry {
@@ -339,7 +339,7 @@ impl Backend for SysfsBackend {
  continue;
  };
 
- let current = self.read_sysfs_value(path);
+ let current = Self::read_sysfs_value(path);
  if current.is_none() {
  diffs.push(SettingDiff {
  key: key.clone(),
@@ -435,7 +435,7 @@ impl Backend for SysfsBackend {
 
  for (path, base_val) in restore_runtime {
  if path.exists() {
- self.write_sysfs_value(&path, &base_val)?;
+ Self::write_sysfs_value(&path, &base_val)?;
  }
  }
 
@@ -477,7 +477,7 @@ impl Backend for SysfsBackend {
  };
 
  if path.exists() {
- self.write_sysfs_value(&path, &entry.value)?;
+ Self::write_sysfs_value(&path, &entry.value)?;
  restored_keys.push(key.to_string());
  }
  }
@@ -549,12 +549,12 @@ mod tests {
 
  #[test]
  fn parse_tmpfiles_writes_handles_comments_and_ignores_other_types() {
- let input = r#"
+ let input = r"
  # komentář
  d /run/something 0755 root root - -
  w /sys/kernel/mm/transparent_hugepage/enabled - - - - madvise
  w /sys/kernel/mm/transparent_hugepage/defrag - - - - defer+madvise
- "#;
+ ";
 
  assert_eq!(
  parse_tmpfiles_writes(input),

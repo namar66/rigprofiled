@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
@@ -54,9 +55,9 @@ fn reverse_map_limit(limit_type: &str, item: &str) -> Option<&'static str> {
  match (limit_type, item) {
  ("soft", "nofile") => Some("limits.nofile_soft"),
  ("hard", "nofile") => Some("limits.nofile_hard"),
- ("-", "memlock") | ("soft", "memlock") | ("hard", "memlock") => Some("limits.memlock"),
- ("-", "nice") | ("soft", "nice") | ("hard", "nice") => Some("limits.nice"),
- ("-", "rtprio") | ("soft", "rtprio") | ("hard", "rtprio") => Some("limits.rtprio"),
+ ("-" | "soft" | "hard", "memlock") => Some("limits.memlock"),
+ ("-" | "soft" | "hard", "nice") => Some("limits.nice"),
+ ("-" | "soft" | "hard", "rtprio") => Some("limits.rtprio"),
  _ => None,
  }
 }
@@ -138,10 +139,11 @@ impl LimitsBackend {
  );
  for (key, value) in entries {
  if let Some((limit_type, item)) = map_limit_key(key) {
- out.push_str(&format!(
- "{} {} {} {}\n",
+ let _ = writeln!(
+ out,
+ "{} {} {} {}",
  self.paths.target_domain, limit_type, item, value
- ));
+ );
  }
  }
  out

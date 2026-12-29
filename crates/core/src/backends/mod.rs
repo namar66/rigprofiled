@@ -39,7 +39,7 @@ impl fmt::Display for BackendKind {
 pub enum ApplyScope {
  /// Projeví se okamžitě za běhu (bez restartu).
  Runtime,
- /// Projeví se až pro nově spuštěné relace / procesy (např. pam_limits).
+ /// Projeví se až pro nově spuštěné relace / procesy (např. `pam_limits`).
  Session,
  /// Vyžaduje restart systému (např. kernel cmdline).
  Boot,
