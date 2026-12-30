@@ -50,6 +50,9 @@ impl Default for BaselineStore {
     }
 }
 
+/// Maximum permitted size for `baseline.json` (4 MiB).
+const MAX_BASELINE_BYTES: u64 = 4 * 1024 * 1024;
+
 impl BaselineStore {
     /// Returns the baseline snapshot for `kind`, if present.
     #[must_use]
@@ -72,20 +75,60 @@ impl BaselineStore {
     ///
     /// # Errors
     ///
-    /// Returns [`BaselineError`] if reading, parsing, or schema validation fails.
+    /// Returns [`BaselineError`] if reading, parsing, symlink/file validation, or schema validation fails.
     pub fn load_or_default(path: &Path) -> Result<Self, BaselineError> {
-        if !path.exists() {
-            return Ok(Self::default());
+        match fs::symlink_metadata(path) {
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            _ => Self::load_from_path(path),
         }
-        Self::load_from_path(path)
     }
 
     /// Loads and validates a baseline snapshot from `path`.
     ///
+    /// Refuses symlinks, non-regular files, and files exceeding 4 MiB.
+    ///
     /// # Errors
     ///
-    /// Returns [`BaselineError`] if reading, parsing, or schema validation fails.
+    /// Returns [`BaselineError`] if reading, parsing, file validation, or schema validation fails.
     pub fn load_from_path(path: &Path) -> Result<Self, BaselineError> {
+        let meta = fs::symlink_metadata(path).map_err(|source| BaselineError::Io {
+            path: path.display().to_string(),
+            source,
+        })?;
+
+        if meta.file_type().is_symlink() {
+            return Err(BaselineError::Io {
+                path: path.display().to_string(),
+                source: std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "refusing to read baseline from a symlink",
+                ),
+            });
+        }
+
+        if !meta.file_type().is_file() {
+            return Err(BaselineError::Io {
+                path: path.display().to_string(),
+                source: std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "baseline path is not a regular file",
+                ),
+            });
+        }
+
+        if meta.len() > MAX_BASELINE_BYTES {
+            return Err(BaselineError::Io {
+                path: path.display().to_string(),
+                source: std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!(
+                        "baseline file size ({} bytes) exceeds maximum allowed ({MAX_BASELINE_BYTES} bytes)",
+                        meta.len()
+                    ),
+                ),
+            });
+        }
+
         let content = fs::read_to_string(path).map_err(|source| BaselineError::Io {
             path: path.display().to_string(),
             source,
@@ -291,6 +334,29 @@ mod tests {
 
         let missing = dir.join("does-not-exist");
         assert_eq!(read_kernel_release_from(&missing), None);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn load_rejects_symlinks_including_broken_symlinks() {
+        use std::os::unix::fs::symlink;
+
+        let dir = test_dir("symlink");
+        fs::create_dir_all(&dir).unwrap();
+
+        let real_path = dir.join("real-baseline.json");
+        BaselineStore::default().save_atomic(&real_path).unwrap();
+
+        let valid_link = dir.join("valid-link.json");
+        symlink(&real_path, &valid_link).unwrap();
+        assert!(BaselineStore::load_from_path(&valid_link).is_err());
+        assert!(BaselineStore::load_or_default(&valid_link).is_err());
+
+        let broken_link = dir.join("broken-link.json");
+        symlink(dir.join("nonexistent.json"), &broken_link).unwrap();
+        assert!(BaselineStore::load_from_path(&broken_link).is_err());
+        assert!(BaselineStore::load_or_default(&broken_link).is_err());
 
         let _ = fs::remove_dir_all(&dir);
     }
