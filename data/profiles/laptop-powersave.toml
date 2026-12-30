@@ -1,0 +1,23 @@
+schema_version = 1
+name = "laptop-powersave"
+description = "Battery-friendly laptop profile minimizing background memory churn and network noise without requiring a reboot."
+max_risk = "tradeoff"
+allow_unsafe_overrides = false
+
+[settings.sysctl]
+# Reduce swap writes and metadata churn while keeping split-lock protection enabled
+"vm.swappiness" = "10"
+"vm.vfs_cache_pressure" = "50"
+"kernel.split_lock_mitigate" = "1"
+"net.ipv4.tcp_fastopen" = "1"
+
+[settings.sysfs]
+# Avoid synchronous hugepage compaction spikes
+"transparent_hugepage.enabled" = "madvise"
+"transparent_hugepage.defrag" = "defer"
+
+[settings.network_resolver]
+# Limit LAN broadcast chatter on public Wi-Fi and keep DNS caching enabled
+"dns.mdns" = "resolve"
+"dns.llmnr" = "no"
+"dns.cache" = "yes"

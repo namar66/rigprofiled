@@ -18,8 +18,8 @@ A lightweight, modular, and **declarative** system profile manager for Linux (in
   - `network_resolver` (`/etc/systemd/resolved.conf.d/90-rigprofiled.conf`)
   - `kargs` (via `rpm-ostree` or `grubby`)
 - `crates/cli` (`rigprofilectl`) – CLI interface with `--json` output support
-- `data/catalog/` – TOML catalogs of supported parameters and their valid ranges
-- `data/profiles/` – example profiles (`gaming-balanced.toml`, `desktop-hardening.toml`)
+- `data/catalog/` – TOML catalogs of supported parameters and their valid ranges (`sysctl`, `sysfs`, `limits`, `network`, `kargs`)
+- `data/profiles/` – built-in profiles (`gaming-balanced.toml`, `desktop-hardening.toml`, `laptop-powersave.toml`, `audio-lowlatency.toml`)
 - `data/polkit/` – Polkit policy for administrative execution and future D-Bus daemon support
 - `packaging/rpm/` – RPM spec file (`rigprofiled.spec`) for Fedora and RPM-based distributions
 - `scripts/` – end-to-end VM smoke test script (`vm-smoke-test.sh`)

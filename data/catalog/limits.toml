@@ -1,7 +1,7 @@
 schema_version = 1
 backend = "limits"
 
-# --- Otevřené soubory (Wine / Proton esync & fsync) ---
+# --- Open Files (Wine / Proton esync & fsync) ---
 
 [[entries]]
 key = "limits.nofile_soft"
@@ -12,11 +12,11 @@ min = 1024
 max = 1048576
 scope = "session"
 risk = "safe"
-description = "Měkký limit počtu současně otevřených deskriptorů souborů na proces. Vyšší hodnota zabraňuje problémům u starších her přes Wine/Proton (esync)."
+description = "Soft limit on simultaneously open file descriptors per process. Higher values prevent descriptor exhaustion in older games under Wine/Proton (esync)."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "65536", label = "65536 – Rozumný desktop/herní základ" },
- { value = "524288", label = "524288 – Vysoký limit (běžné na novějších distribucích)" },
+  { value = "default", label = "Distribution default" },
+  { value = "65536", label = "65536 – Sensible desktop/gaming baseline" },
+  { value = "524288", label = "524288 – High limit (common on modern distros)" },
 ]
 
 [[entries]]
@@ -28,14 +28,14 @@ min = 4096
 max = 1048576
 scope = "session"
 risk = "safe"
-description = "Tvrdý strop počtu otevřených deskriptorů souborů, který si proces může sám zvýšit."
+description = "Hard ceiling on open file descriptors that an unprivileged process can raise its soft limit up to."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "524288", label = "524288 – Doporučeno pro Steam / Proton" },
- { value = "1048576", label = "1048576 – Maximum pro náročné pracovní zátěže" },
+  { value = "default", label = "Distribution default" },
+  { value = "524288", label = "524288 – Recommended for Steam / Proton" },
+  { value = "1048576", label = "1048576 – Maximum for heavy workloads" },
 ]
 
-# --- Zamykání paměti (nízká latence / audio) ---
+# --- Memory Locking (low latency / audio) ---
 
 [[entries]]
 key = "limits.memlock"
@@ -45,15 +45,15 @@ type = "enum"
 allowed_values = ["default", "65536", "524288", "unlimited"]
 scope = "session"
 risk = "tradeoff"
-description = "Množství paměti, kterou může proces zamknout v RAM (bez swapování). Užitečné pro audio (PipeWire/JACK) a některé aplikace s nízkou latencí."
+description = "Amount of memory a process may lock into RAM (preventing swapping). Useful for PipeWire/JACK audio and low-latency workloads."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "65536", label = "65536 KiB (64 MiB) – Konzervativní" },
- { value = "524288", label = "524288 KiB (512 MiB) – Audio a hry" },
- { value = "unlimited", label = "unlimited – Bez limitu (vyžaduje důvěru k aplikacím)" },
+  { value = "default", label = "Distribution default" },
+  { value = "65536", label = "65536 KiB (64 MiB) – Conservative" },
+  { value = "524288", label = "524288 KiB (512 MiB) – Audio and gaming" },
+  { value = "unlimited", label = "unlimited – No cap (requires trusting local apps)" },
 ]
 
-# --- Plánovací priority (audio / nízká latence) ---
+# --- Scheduling Priorities (audio / low latency) ---
 
 [[entries]]
 key = "limits.nice"
@@ -64,11 +64,11 @@ min = -20
 max = 0
 scope = "session"
 risk = "tradeoff"
-description = "Nejvyšší priorita plánovače (nižší číslo = vyšší priorita), kterou si uživatel smí nastavit (např. přes GameMode nebo ručně)."
+description = "Highest scheduler nice priority (lower value = higher priority) a user process is allowed to request (e.g. via GameMode or manually)."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "-10", label = "-10 – Mírné upřednostnění interaktivních procesů" },
- { value = "-15", label = "-15 – Silné upřednostnění (např. pro audio/hry)" },
+  { value = "default", label = "Distribution default" },
+  { value = "-10", label = "-10 – Moderate boost for interactive tasks" },
+  { value = "-15", label = "-15 – Strong boost (e.g. audio/gaming)" },
 ]
 
 [[entries]]
@@ -80,9 +80,9 @@ min = 0
 max = 99
 scope = "session"
 risk = "expert"
-description = "Maximální real-time priorita pro uživatelské procesy. Příliš vysoká hodnota může při chybě aplikace způsobit zatuhnutí desktopu."
+description = "Maximum real-time scheduling priority for user processes. Excessively high values can freeze the desktop if a real-time task spins."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "20", label = "20 – Nízká RT priorita (bezpečný základ)" },
- { value = "95", label = "95 – Audio / PipeWire real-time režim" },
-]  
+  { value = "default", label = "Distribution default" },
+  { value = "20", label = "20 – Low RT priority (safe baseline)" },
+  { value = "95", label = "95 – Audio / PipeWire real-time mode" },
+]

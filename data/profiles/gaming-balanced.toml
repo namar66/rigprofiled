@@ -5,16 +5,16 @@ max_risk = "tradeoff"
 allow_unsafe_overrides = false
 
 [settings.sysctl]
-# Paměť a plynulost (ZRAM-friendly základ; při čistém diskovém swapu je vhodnější nižší swappiness)
+# Memory and smoothness (ZRAM-friendly baseline; lower swappiness if using disk swap)
 "vm.max_map_count" = "1048576"
 "vm.page-cluster" = "0"
 "vm.vfs_cache_pressure" = "50"
 "vm.compaction_proactiveness" = "0"
 
-# Zlepšení frame pacingu u her provádějících split locks (bez zásahu do mitigations/ASLR)
+# Improve frame pacing in games performing split locks (without touching mitigations/ASLR)
 "kernel.split_lock_mitigate" = "0"
 
-# Síťová odezva a propustnost
+# Network responsiveness and throughput
 "net.core.default_qdisc" = "fq"
 "net.ipv4.tcp_congestion_control" = "bbr"
 "net.ipv4.tcp_fastopen" = "1"
@@ -29,6 +29,6 @@ allow_unsafe_overrides = false
 "limits.memlock" = "524288"
 
 [settings.network_resolver]
-# Zachová lokální LAN discovery (mDNS např. pro KDE Connect / tiskárny), vypne jen zastaralý LLMNR
+# Keep local LAN discovery (mDNS for printers / KDE Connect), disable legacy LLMNR
 "dns.llmnr" = "no"
-"dns.cache" = "yes"  
+"dns.cache" = "yes"

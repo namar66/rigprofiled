@@ -5,18 +5,18 @@ max_risk = "tradeoff"
 allow_unsafe_overrides = false
 
 [settings.sysctl]
-# Jádro a procesní izolace
+# Kernel and process isolation
 "kernel.kptr_restrict" = "2"
 "kernel.dmesg_restrict" = "1"
 "kernel.yama.ptrace_scope" = "1"
 "net.core.bpf_jit_harden" = "2"
 "kernel.split_lock_mitigate" = "1"
 
-# Návrat paměťových ladění na výchozí hodnoty distribuce (pro předvídatelné chování)
+# Restore memory tuning to distribution defaults for predictable behavior
 "vm.compaction_proactiveness" = "default"
 "vm.max_map_count" = "default"
 
-# Síťový základ
+# Network baseline
 "net.ipv4.tcp_fastopen" = "1"
 
 [settings.sysfs]
@@ -29,10 +29,10 @@ allow_unsafe_overrides = false
 "limits.nofile_hard" = "default"
 
 [settings.network_resolver]
-# Striktní ověřování a šifrování DNS (vyžaduje upstream server s podporou DoT a korektní síť pro DNSSEC)
+# Strict DNS validation and encryption (requires DoT-capable upstream and valid DNSSEC)
 "dns.dnssec" = "yes"
 "dns.over_tls" = "yes"
-# Omezení lokálního odhalování zařízení v síti
+# Limit local network advertisement
 "dns.mdns" = "resolve"
 "dns.llmnr" = "no"
-"dns.cache" = "no-negative"  
+"dns.cache" = "no-negative"

@@ -1,0 +1,29 @@
+schema_version = 1
+name = "audio-lowlatency"
+description = "Low-latency audio production profile (PipeWire/JACK) enabling real-time priorities, locked memory, and full kernel preemption (requires reboot for kargs)."
+max_risk = "expert"
+allow_unsafe_overrides = false
+
+[settings.sysctl]
+# Minimize memory stalls and compaction jitter
+"vm.swappiness" = "10"
+"vm.compaction_proactiveness" = "0"
+"vm.vfs_cache_pressure" = "50"
+"kernel.split_lock_mitigate" = "0"
+
+[settings.sysfs]
+# Disable transparent hugepages to prevent latency spikes during audio callbacks
+"transparent_hugepage.enabled" = "never"
+"transparent_hugepage.defrag" = "never"
+
+[settings.limits]
+# PipeWire / JACK real-time scheduling and locked memory headroom
+"limits.nofile_soft" = "65536"
+"limits.nofile_hard" = "524288"
+"limits.memlock" = "524288"
+"limits.nice" = "-15"
+"limits.rtprio" = "95"
+
+[settings.kargs]
+# Dynamic full kernel preemption (takes effect after reboot)
+"preempt" = "full"

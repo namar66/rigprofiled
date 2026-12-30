@@ -1,7 +1,7 @@
 schema_version = 1
 backend = "network_resolver"
 
-# --- Šifrování a ověřování DNS ---
+# --- DNS Encryption & Validation ---
 
 [[entries]]
 key = "dns.dnssec"
@@ -11,12 +11,12 @@ type = "enum"
 allowed_values = ["default", "no", "allow-downgrade", "yes"]
 scope = "runtime_and_boot"
 risk = "tradeoff"
-description = "Kryptografické ověřování DNS záznamů. Režim 'yes' může občas selhat na hotelových/veřejných Wi-Fi nebo špatně nastavených domácích routerech."
+description = "Cryptographic validation of DNS records. Strict 'yes' mode can occasionally break on captive portals or misconfigured home routers."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "no", label = "no – Vypnuto" },
- { value = "allow-downgrade", label = "allow-downgrade – Ověřovat, pokud to síť podporuje" },
- { value = "yes", label = "yes – Vynutit (nejvyšší bezpečnost)" },
+  { value = "default", label = "Distribution default" },
+  { value = "no", label = "no – Disabled" },
+  { value = "allow-downgrade", label = "allow-downgrade – Validate when supported by the network" },
+  { value = "yes", label = "yes – Enforce strictly (highest security)" },
 ]
 
 [[entries]]
@@ -27,15 +27,15 @@ type = "enum"
 allowed_values = ["default", "no", "opportunistic", "yes"]
 scope = "runtime_and_boot"
 risk = "tradeoff"
-description = "Šifrování DNS dotazů proti odposlechu a podvržení. 'opportunistic' funguje i bez ručního nastavování serverů s podporou DoT."
+description = "Encrypts DNS queries against eavesdropping and tampering. 'opportunistic' works without manually configuring DoT-capable upstream servers."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "no", label = "no – Vypnuto (klasické UDP/TCP DNS)" },
- { value = "opportunistic", label = "opportunistic – Šifrovat, pokud to DNS server umí" },
- { value = "yes", label = "yes – Vynutit šifrované DNS (vyžaduje kompatibilní server)" },
+  { value = "default", label = "Distribution default" },
+  { value = "no", label = "no – Disabled (plain UDP/TCP DNS)" },
+  { value = "opportunistic", label = "opportunistic – Encrypt when the DNS server supports DoT" },
+  { value = "yes", label = "yes – Require encrypted DNS (needs DoT-capable upstream)" },
 ]
 
-# --- Lokální objevování zařízení (LAN) ---
+# --- Local Network Discovery (LAN) ---
 
 [[entries]]
 key = "dns.mdns"
@@ -45,12 +45,12 @@ type = "enum"
 allowed_values = ["default", "no", "resolve", "yes"]
 scope = "runtime_and_boot"
 risk = "safe"
-description = "Objevování zařízení v lokální síti (*.local) – tiskárny, NAS, KDE Connect. Vypnutí zmenšuje útočnou plochu na veřejných sítích."
+description = "Local network device discovery (*.local) for printers, NAS, and KDE Connect. Disabling reduces attack surface on public networks."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "no", label = "no – Vypnuto (vhodné pro hardening / veřejné Wi-Fi)" },
- { value = "resolve", label = "resolve – Pouze dotazy, neoznamovat se v síti" },
- { value = "yes", label = "yes – Plně zapnuto" },
+  { value = "default", label = "Distribution default" },
+  { value = "no", label = "no – Disabled (good for hardening / public Wi-Fi)" },
+  { value = "resolve", label = "resolve – Query only, do not advertise this host" },
+  { value = "yes", label = "yes – Fully enabled" },
 ]
 
 [[entries]]
@@ -61,15 +61,15 @@ type = "enum"
 allowed_values = ["default", "no", "resolve", "yes"]
 scope = "runtime_and_boot"
 risk = "safe"
-description = "Starší protokol pro lokální překlad jmen v síti, často zneužívaný při útocích na lokální síti. Na moderním desktopu se obvykle doporučuje vypnout."
+description = "Legacy local name resolution protocol frequently abused in LAN spoofing attacks. Typically recommended to disable on modern desktops."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "no", label = "no – Vypnuto (doporučeno)" },
- { value = "resolve", label = "resolve – Pouze dotazy" },
- { value = "yes", label = "yes – Plně zapnuto" },
+  { value = "default", label = "Distribution default" },
+  { value = "no", label = "no – Disabled (recommended)" },
+  { value = "resolve", label = "resolve – Query only" },
+  { value = "yes", label = "yes – Fully enabled" },
 ]
 
-# --- Caching a odezva ---
+# --- Caching & Responsiveness ---
 
 [[entries]]
 key = "dns.cache"
@@ -79,10 +79,10 @@ type = "enum"
 allowed_values = ["default", "no", "no-negative", "yes"]
 scope = "runtime_and_boot"
 risk = "safe"
-description = "Místní cache DNS dotazů pro rychlejší opakované připojování. 'no-negative' necachuje neúspěšné překlady při výpadku sítě."
+description = "Local DNS response cache for faster repeat connections. 'no-negative' avoids caching failed lookups during transient network outages."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "yes", label = "yes – Zapnuto" },
- { value = "no-negative", label = "no-negative – Cachovat jen úspěšné dotazy" },
- { value = "no", label = "no – Vypnuto" },
-]  
+  { value = "default", label = "Distribution default" },
+  { value = "yes", label = "yes – Enabled" },
+  { value = "no-negative", label = "no-negative – Cache successful lookups only" },
+  { value = "no", label = "no – Disabled" },
+]
