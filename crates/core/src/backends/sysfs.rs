@@ -22,6 +22,8 @@ pub const DEFAULT_SYSTEMD_TMPFILES_BIN: &str = "/usr/bin/systemd-tmpfiles";
 /// Configurable filesystem paths and binary for [`SysfsBackend`].
 #[derive(Debug, Clone)]
 pub struct SysfsPaths {
+    /// Root directory of the sysfs tree (`/sys`).
+    pub sys_root: PathBuf,
     /// Path to the managed `90-rigprofiled.conf` drop-in file.
     pub dropin_path: PathBuf,
     /// Directories searched in `systemd-tmpfiles` priority order (later overrides earlier).
@@ -33,6 +35,7 @@ pub struct SysfsPaths {
 impl Default for SysfsPaths {
     fn default() -> Self {
         Self {
+            sys_root: PathBuf::from("/sys"),
             dropin_path: PathBuf::from(DEFAULT_DROPIN_PATH),
             search_dirs: vec![
                 (
@@ -82,6 +85,14 @@ impl SysfsBackend {
             }
         }
         Self { paths, key_paths }
+    }
+
+    fn resolve_sys_path(&self, canonical_path: &Path) -> PathBuf {
+        if let Ok(rel) = canonical_path.strip_prefix("/sys") {
+            self.paths.sys_root.join(rel)
+        } else {
+            canonical_path.to_path_buf()
+        }
     }
 
     fn read_sysfs_value(path: &Path) -> Option<String> {
@@ -232,7 +243,9 @@ impl Backend for SysfsBackend {
     }
 
     fn detect(&self) -> Result<BackendCapabilities, BackendError> {
-        let available = self.paths.systemd_tmpfiles_bin.exists() && !self.key_paths.is_empty();
+        let available = self.paths.sys_root.is_dir()
+            && self.paths.systemd_tmpfiles_bin.exists()
+            && !self.key_paths.is_empty();
         Ok(BackendCapabilities {
             available,
             provider: if self.paths.systemd_tmpfiles_bin.exists() {
@@ -249,7 +262,7 @@ impl Backend for SysfsBackend {
         let mut out = BTreeMap::new();
         for &key in keys {
             if let Some(path) = self.key_paths.get(key)
-                && let Some(val) = Self::read_sysfs_value(path)
+                && let Some(val) = Self::read_sysfs_value(&self.resolve_sys_path(path))
             {
                 out.insert(key.to_string(), val);
             }
@@ -271,7 +284,7 @@ impl Backend for SysfsBackend {
 
             if let Some(entry) = tmpfiles_defaults.get(path) {
                 out.insert(key.to_string(), entry.clone());
-            } else if let Some(value) = Self::read_sysfs_value(path) {
+            } else if let Some(value) = Self::read_sysfs_value(&self.resolve_sys_path(path)) {
                 out.insert(
                     key.to_string(),
                     BaselineEntry {
@@ -308,7 +321,7 @@ impl Backend for SysfsBackend {
                 continue;
             };
 
-            let current = Self::read_sysfs_value(path);
+            let current = Self::read_sysfs_value(&self.resolve_sys_path(path));
             if current.is_none() {
                 diffs.push(SettingDiff {
                     key: key.clone(),
@@ -405,8 +418,9 @@ impl Backend for SysfsBackend {
         }
 
         for (path, base_val) in restore_runtime {
-            if path.exists() {
-                Self::write_sysfs_value(&path, &base_val)?;
+            let live_path = self.resolve_sys_path(&path);
+            if live_path.exists() {
+                Self::write_sysfs_value(&live_path, &base_val)?;
             }
         }
 
@@ -447,8 +461,9 @@ impl Backend for SysfsBackend {
                 continue;
             };
 
-            if path.exists() {
-                Self::write_sysfs_value(&path, &entry.value)?;
+            let live_path = self.resolve_sys_path(&path);
+            if live_path.exists() {
+                Self::write_sysfs_value(&live_path, &entry.value)?;
                 restored_keys.push(key.to_string());
             }
         }
