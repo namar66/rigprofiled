@@ -15,13 +15,16 @@ enum KargsProvider {
     Grubby,
 }
 
-/// Konfigurovatelné cesty pro `KargsBackend`.
+/// Configurable filesystem paths used by [`KargsBackend`].
 #[derive(Debug, Clone)]
 pub struct KargsPaths {
+    /// Path to the active kernel command line file (`/proc/cmdline`).
     pub cmdline_path: PathBuf,
+    /// Path to the `rpm-ostree` binary.
     pub rpm_ostree_bin: PathBuf,
+    /// Path to the `grubby` binary.
     pub grubby_bin: PathBuf,
-    /// Soubor indikující ostree boot (`/run/ostree-booted`).
+    /// Marker file indicating an ostree-booted system (`/run/ostree-booted`).
     pub ostree_marker: PathBuf,
 }
 
@@ -36,18 +39,20 @@ impl Default for KargsPaths {
     }
 }
 
-/// Backend pro správu parametrů jádra (vyžadují restart).
+/// Backend for managing kernel command-line arguments (requires reboot).
 #[derive(Debug, Clone, Default)]
 pub struct KargsBackend {
     paths: KargsPaths,
 }
 
 impl KargsBackend {
+    /// Creates a new backend using standard system paths.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Creates a new backend using custom paths (useful for testing).
     #[must_use]
     pub fn with_paths(paths: KargsPaths) -> Self {
         Self { paths }

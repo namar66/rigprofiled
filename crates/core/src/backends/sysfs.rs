@@ -11,21 +11,23 @@ use crate::backends::{
 };
 use crate::catalog::{Catalog, DEFAULT_VALUE};
 
-/// Název drop-in souboru vlastněného `rigprofiled`.
+/// Drop-in filename owned by `rigprofiled`.
 pub const DROPIN_FILENAME: &str = "90-rigprofiled.conf";
 
-/// Výchozí cesta ke spravovanému `tmpfiles.d` souboru.
+/// Default path to the managed `tmpfiles.d` drop-in file.
 pub const DEFAULT_DROPIN_PATH: &str = "/etc/tmpfiles.d/90-rigprofiled.conf";
 
-/// Výchozí umístění binárky `systemd-tmpfiles`.
+/// Default path to the `systemd-tmpfiles` binary.
 pub const DEFAULT_SYSTEMD_TMPFILES_BIN: &str = "/usr/bin/systemd-tmpfiles";
 
-/// Konfigurovatelné cesty pro `SysfsBackend` (usnadňuje unit testy).
+/// Configurable filesystem paths and binary for [`SysfsBackend`].
 #[derive(Debug, Clone)]
 pub struct SysfsPaths {
+    /// Path to the managed `90-rigprofiled.conf` drop-in file.
     pub dropin_path: PathBuf,
-    /// Adresáře v pořadí priority `systemd-tmpfiles` (pozdější přepisuje dřívější).
+    /// Directories searched in `systemd-tmpfiles` priority order (later overrides earlier).
     pub search_dirs: Vec<(PathBuf, DefaultSource)>,
+    /// Path to the `systemd-tmpfiles` binary.
     pub systemd_tmpfiles_bin: PathBuf,
 }
 
@@ -52,22 +54,22 @@ impl Default for SysfsPaths {
     }
 }
 
-/// Backend pro správu parametrů v `/sys/` přes `/etc/tmpfiles.d/90-rigprofiled.conf`.
+/// Backend for managing parameters under `/sys/` via `/etc/tmpfiles.d/90-rigprofiled.conf`.
 #[derive(Debug, Clone)]
 pub struct SysfsBackend {
     paths: SysfsPaths,
-    /// Mapa: logický klíč z katalogu (např. `transparent_hugepage.enabled`) -> cesta v `/sys/`.
+    /// Map of logical catalog key (e.g. `transparent_hugepage.enabled`) to its `/sys/` path.
     key_paths: BTreeMap<String, PathBuf>,
 }
 
 impl SysfsBackend {
-    /// Vytvoří backend s cestami extrahovanými přímo z načteného `Catalog`.
+    /// Creates a backend with `/sys/` path mappings extracted from `catalog`.
     #[must_use]
     pub fn from_catalog(catalog: &Catalog) -> Self {
         Self::from_catalog_with_paths(catalog, SysfsPaths::default())
     }
 
-    /// Varianta umožňující podstrčit vlastní cesty (např. pro testy).
+    /// Creates a backend from `catalog` using custom filesystem paths (useful for testing).
     #[must_use]
     pub fn from_catalog_with_paths(catalog: &Catalog, paths: SysfsPaths) -> Self {
         let mut key_paths = BTreeMap::new();
@@ -95,7 +97,7 @@ impl SysfsBackend {
         })
     }
 
-    /// Prohledá `tmpfiles.d/*.conf` (kromě vlastního `90-rigprofiled.conf`) a vrátí mapu `sysfs_path -> BaselineEntry`.
+    /// Scans `tmpfiles.d/*.conf` (excluding our own `90-rigprofiled.conf`) and returns a `sysfs_path -> BaselineEntry` map.
     fn scan_tmpfiles_defaults(&self) -> BTreeMap<PathBuf, BaselineEntry> {
         let mut resolved = BTreeMap::new();
         let own_file_name = self.paths.dropin_path.file_name();
@@ -248,7 +250,7 @@ impl SysfsBackend {
         Ok(())
     }
 
-    /// Najde logický klíč pro zadanou cestu v `/sys/`.
+    /// Finds the logical catalog key for a given `/sys/` path.
     fn key_for_path(&self, target: &Path) -> Option<&str> {
         self.key_paths
             .iter()
@@ -493,7 +495,7 @@ impl Backend for SysfsBackend {
     }
 }
 
-/// Znormalizuje obsah `/sys/` souboru; u THP enumů typu `always [madvise] never` vrátí `madvise`.
+/// Normalizes the contents of a `/sys/` file; for THP enums like `always [madvise] never`, returns `madvise`.
 fn parse_sysfs_value(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -512,7 +514,7 @@ fn parse_sysfs_value(raw: &str) -> Option<String> {
     Some(trimmed.split_whitespace().collect::<Vec<_>>().join(" "))
 }
 
-/// Vytáhne `w <path> - - - - <value>` řádky ze souborů `tmpfiles.d/*.conf`.
+/// Extracts `w <path> - - - - <value>` lines from `tmpfiles.d/*.conf` files.
 fn parse_tmpfiles_writes(content: &str) -> Vec<(String, String)> {
     let mut parsed = Vec::new();
 

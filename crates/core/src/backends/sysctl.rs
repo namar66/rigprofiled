@@ -11,22 +11,25 @@ use crate::backends::{
 };
 use crate::catalog::DEFAULT_VALUE;
 
-/// Název drop-in souboru vlastněného `rigprofiled`.
+/// Drop-in filename owned by `rigprofiled`.
 pub const DROPIN_FILENAME: &str = "90-rigprofiled.conf";
 
-/// Výchozí cesta ke spravovanému drop-in souboru.
+/// Default path to the managed `sysctl.d` drop-in file.
 pub const DEFAULT_DROPIN_PATH: &str = "/etc/sysctl.d/90-rigprofiled.conf";
 
-/// Výchozí umístění binárky `systemd-sysctl`.
+/// Default path to the `systemd-sysctl` binary.
 pub const DEFAULT_SYSTEMD_SYSCTL_BIN: &str = "/usr/lib/systemd/systemd-sysctl";
 
-/// Konfigurovatelné cesty pro `SysctlBackend` (usnadňuje unit testy s mock adresáři).
+/// Configurable filesystem paths and binary for [`SysctlBackend`].
 #[derive(Debug, Clone)]
 pub struct SysctlPaths {
+    /// Root directory of the `procfs` sysctl tree (`/proc/sys`).
     pub proc_sys_root: PathBuf,
+    /// Path to the managed `90-rigprofiled.conf` drop-in file.
     pub dropin_path: PathBuf,
-    /// Adresáře v pořadí priority `systemd-sysctl` (pozdější přepisuje dřívější).
+    /// Directories searched in `systemd-sysctl` priority order (later overrides earlier).
     pub search_dirs: Vec<(PathBuf, DefaultSource)>,
+    /// Path to the `systemd-sysctl` binary.
     pub systemd_sysctl_bin: PathBuf,
 }
 
@@ -54,18 +57,20 @@ impl Default for SysctlPaths {
     }
 }
 
-/// Backend pro správu parametrů jádra přes `/etc/sysctl.d/90-rigprofiled.conf` a `systemd-sysctl`.
+/// Backend for managing kernel parameters via `/etc/sysctl.d/90-rigprofiled.conf` and `systemd-sysctl`.
 #[derive(Debug, Clone, Default)]
 pub struct SysctlBackend {
     paths: SysctlPaths,
 }
 
 impl SysctlBackend {
+    /// Creates a new backend using standard system paths.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Creates a new backend using custom paths (useful for testing).
     #[must_use]
     pub fn with_paths(paths: SysctlPaths) -> Self {
         Self { paths }

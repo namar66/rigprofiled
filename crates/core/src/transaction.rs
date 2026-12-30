@@ -8,61 +8,90 @@ use crate::baseline::BaselineStore;
 use crate::catalog::{Catalog, CatalogError};
 use crate::policy::{PolicyEngine, PolicyError, PolicyVerdict};
 
+/// Map of backend identifiers to desired `key -> value` settings.
 pub type ProfileSettings = BTreeMap<BackendKind, BTreeMap<String, String>>;
 
+/// Complete dry-run plan spanning all active backends.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TransactionPlan {
+    /// Name of the target profile being planned.
     pub profile_name: String,
+    /// Per-backend plans in execution order.
     pub plans: Vec<BackendPlan>,
+    /// Non-fatal warnings collected during validation and planning.
     pub warnings: Vec<String>,
+    /// Whether applying this transaction requires a system reboot.
     pub requires_reboot: bool,
 }
 
 impl TransactionPlan {
+    /// Returns `true` if any backend plan contains effective changes.
     #[must_use]
     pub fn has_changes(&self) -> bool {
         self.plans.iter().any(BackendPlan::has_changes)
     }
 }
 
+/// Summary report returned after applying a [`TransactionPlan`].
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct TransactionReport {
+    /// Name of the profile that was applied.
     pub profile_name: String,
+    /// Per-backend apply reports in execution order.
     pub reports: Vec<ApplyReport>,
+    /// Non-fatal warnings emitted during planning or application.
     pub warnings: Vec<String>,
+    /// Whether a system reboot is required for all changes to take effect.
     pub reboot_required: bool,
 }
 
+/// Errors returned by [`TransactionRunner`].
 #[derive(Debug, Error)]
 pub enum TransactionError {
+    /// A setting failed catalog lookup or value validation.
     #[error("catalog validation failed for `{backend}:{key}`: {source}")]
     Catalog {
+        /// Target backend.
         backend: BackendKind,
+        /// Invalid setting key.
         key: String,
+        /// Underlying catalog error.
         #[source]
         source: Box<CatalogError>,
     },
 
+    /// A setting was rejected by the policy engine.
     #[error("policy check failed: {0}")]
     Policy(#[from] PolicyError),
 
+    /// A profile referenced a backend not registered in this runner.
     #[error("backend `{backend}` is not registered in this runner")]
-    UnregisteredBackend { backend: BackendKind },
+    UnregisteredBackend {
+        /// Missing backend identifier.
+        backend: BackendKind,
+    },
 
+    /// An underlying backend operation failed.
     #[error(transparent)]
     Backend(#[from] BackendError),
 
+    /// Applying one backend failed and previously applied backends were rolled back in LIFO order.
     #[error(
         "apply failed on backend `{failed_backend}` ({apply_error}); rollback of previously applied backends: {rollback_summary}"
     )]
     ApplyFailedWithRollback {
+        /// Backend whose `apply` call failed.
         failed_backend: BackendKind,
+        /// Error message from the failed backend.
         apply_error: String,
+        /// Summary of the LIFO rollback attempt.
         rollback_summary: String,
+        /// Any errors encountered while rolling back previously applied backends.
         rollback_errors: Vec<String>,
     },
 }
 
+/// Orchestrates validation, baseline capture, planning, apply, and LIFO rollback across backends.
 pub struct TransactionRunner<'a> {
     catalog: &'a Catalog,
     policy: &'a PolicyEngine<'a>,
@@ -70,6 +99,7 @@ pub struct TransactionRunner<'a> {
 }
 
 impl<'a> TransactionRunner<'a> {
+    /// Creates a new transaction runner backed by `catalog` and `policy`.
     #[must_use]
     pub fn new(catalog: &'a Catalog, policy: &'a PolicyEngine<'a>) -> Self {
         Self {
@@ -79,10 +109,16 @@ impl<'a> TransactionRunner<'a> {
         }
     }
 
+    /// Registers a backend implementation, replacing any previous one of the same kind.
     pub fn register_backend(&mut self, backend: Box<dyn Backend>) {
         self.backends.insert(backend.kind(), backend);
     }
 
+    /// Validates all settings against the catalog and policy engine without modifying the system.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TransactionError`] if any setting fails catalog or policy validation.
     pub fn validate(&self, settings: &ProfileSettings) -> Result<Vec<String>, TransactionError> {
         let mut warnings = Vec::new();
 
@@ -109,6 +145,11 @@ impl<'a> TransactionRunner<'a> {
         Ok(warnings)
     }
 
+    /// Captures missing default values into `baseline` without overwriting existing entries.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TransactionError`] if a referenced backend is unregistered or reading defaults fails.
     pub fn ensure_baseline(
         &self,
         settings: &ProfileSettings,
@@ -160,6 +201,14 @@ impl<'a> TransactionRunner<'a> {
         Ok(warnings)
     }
 
+    /// Validates `settings`, captures missing baseline defaults, and builds a declarative plan.
+    ///
+    /// Previously managed keys present in `baseline` (and still in the catalog) that are omitted
+    /// from `settings` are automatically expanded to `"default"`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TransactionError`] if validation, baseline capture, or backend planning fails.
     pub fn plan(
         &self,
         profile_name: &str,
@@ -203,6 +252,11 @@ impl<'a> TransactionRunner<'a> {
         })
     }
 
+    /// Applies `tx_plan` sequentially, rolling back previously applied backends in LIFO order on failure.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TransactionError`] if a backend is unregistered or any apply call fails.
     pub fn apply(
         &self,
         tx_plan: &TransactionPlan,
@@ -254,6 +308,11 @@ impl<'a> TransactionRunner<'a> {
         })
     }
 
+    /// Rolls back all registered, available backends in reverse registration order.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`TransactionError`] if detecting availability or rolling back a backend fails.
     pub fn rollback_all(
         &self,
         baseline: &BaselineStore,
@@ -309,8 +368,8 @@ impl<'a> TransactionRunner<'a> {
     }
 }
 
-/// Doplní všechny klíče dříve zachycené v `baseline` (které stále existují v katalogu),
-/// pokud je cílový profil neuvádí, s požadovanou hodnotou `"default"`.
+/// Expands `settings` with any previously captured baseline keys (still present in `catalog`)
+/// omitted from the target profile, assigning them the `"default"` sentinel value.
 fn expand_with_managed_defaults(
     settings: &ProfileSettings,
     baseline: &BaselineStore,

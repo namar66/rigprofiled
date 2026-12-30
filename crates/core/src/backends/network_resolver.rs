@@ -11,18 +11,22 @@ use crate::backends::{
 };
 use crate::catalog::DEFAULT_VALUE;
 
-/// Název drop-in souboru vlastněného `rigprofiled`.
+/// Drop-in filename owned by `rigprofiled`.
 pub const DROPIN_FILENAME: &str = "90-rigprofiled.conf";
 
-/// Výchozí cesta ke spravovanému `resolved.conf.d` souboru.
+/// Default path to the managed `resolved.conf.d` drop-in file.
 pub const DEFAULT_DROPIN_PATH: &str = "/etc/systemd/resolved.conf.d/90-rigprofiled.conf";
 
-/// Konfigurovatelné cesty pro `NetworkResolverBackend`.
+/// Configurable filesystem paths and binaries for [`NetworkResolverBackend`].
 #[derive(Debug, Clone)]
 pub struct ResolverPaths {
+    /// Path to the managed `90-rigprofiled.conf` drop-in file.
     pub dropin_path: PathBuf,
+    /// Configuration directories searched in `systemd-resolved` priority order.
     pub search_dirs: Vec<(PathBuf, DefaultSource)>,
+    /// Path to the `systemctl` binary used to reload `systemd-resolved`.
     pub systemctl_bin: PathBuf,
+    /// Path to the `systemd-resolved` daemon binary for availability detection.
     pub resolved_bin: PathBuf,
 }
 
@@ -72,18 +76,20 @@ fn map_resolved_to_intent_key(resolved_key: &str) -> Option<&'static str> {
     }
 }
 
-/// Backend pro intent-based nastavení DNS přes `systemd-resolved`.
+/// Backend for intent-based DNS configuration via `systemd-resolved`.
 #[derive(Debug, Clone, Default)]
 pub struct NetworkResolverBackend {
     paths: ResolverPaths,
 }
 
 impl NetworkResolverBackend {
+    /// Creates a new backend using standard system paths.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Creates a new backend using custom paths (useful for testing).
     #[must_use]
     pub fn with_paths(paths: ResolverPaths) -> Self {
         Self { paths }
