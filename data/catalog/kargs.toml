@@ -1,0 +1,160 @@
+schema_version = 1
+backend = "kargs"
+
+# --- Scheduling & Latency ---
+
+[[entries]]
+key = "preempt"
+category = "scheduling"
+label = "Kernel Preemption Model"
+type = "enum"
+allowed_values = ["default", "none", "voluntary", "full"]
+scope = "boot"
+risk = "tradeoff"
+description = "Selects the dynamic kernel preemption model (CONFIG_PREEMPT_DYNAMIC). 'full' lowers desktop, audio, and gaming latency at a minor throughput cost."
+presets = [
+  { value = "default", label = "Distribution default" },
+  { value = "voluntary", label = "voluntary – Balanced desktop default" },
+  { value = "full", label = "full – Low-latency preemptible kernel (audio/gaming)" },
+]
+
+# --- Hardening ---
+
+[[entries]]
+key = "init_on_alloc"
+category = "hardening"
+label = "Zero Memory on Allocation"
+type = "int"
+min = 0
+max = 1
+scope = "boot"
+risk = "tradeoff"
+description = "Zero-initializes newly allocated kernel pages and slab objects to mitigate uninitialized memory disclosures and use-after-free bugs."
+presets = [
+  { value = "default", label = "Distribution default" },
+  { value = "1", label = "1 – Enabled (stronger memory hardening)" },
+]
+
+[[entries]]
+key = "init_on_free"
+category = "hardening"
+label = "Zero Memory on Free"
+type = "int"
+min = 0
+max = 1
+scope = "boot"
+risk = "expert"
+description = "Zeroes kernel memory pages and slab objects immediately on free. Improves data-lifetime hardening with measurable CPU overhead."
+presets = [
+  { value = "default", label = "Distribution default" },
+  { value = "1", label = "1 – Enabled (high hardening, higher CPU overhead)" },
+]
+
+[[entries]]
+key = "page_alloc.shuffle"
+category = "hardening"
+label = "Page Allocator Freelist Shuffling"
+type = "int"
+min = 0
+max = 1
+scope = "boot"
+risk = "safe"
+description = "Randomizes kernel page allocator freelists to harden against heap spraying and improve cache utilization."
+presets = [
+  { value = "default", label = "Distribution default" },
+  { value = "1", label = "1 – Enabled (recommended)" },
+]
+
+[[entries]]
+key = "vsyscall"
+category = "hardening"
+label = "Legacy vsyscall Page"
+type = "enum"
+allowed_values = ["default", "none", "emulate"]
+scope = "boot"
+risk = "tradeoff"
+description = "Controls the legacy fixed-address vsyscall page. Setting 'none' removes a static ROP target but may break very old static binaries."
+presets = [
+  { value = "default", label = "Distribution default" },
+  { value = "emulate", label = "emulate – Safe emulation (common default)" },
+  { value = "none", label = "none – Fully disabled (hardening)" },
+]
+
+[[entries]]
+key = "pti"
+category = "hardening"
+label = "Page Table Isolation (Meltdown)"
+type = "enum"
+allowed_values = ["default", "auto", "on"]
+scope = "boot"
+risk = "safe"
+description = "Controls Kernel Page Table Isolation (KPTI) mitigating Meltdown. Disabling PTI is intentionally disallowed."
+presets = [
+  { value = "default", label = "Distribution default" },
+  { value = "auto", label = "auto – Enable on affected CPUs" },
+  { value = "on", label = "on – Always enforce" },
+]
+
+[[entries]]
+key = "mitigations"
+category = "hardening"
+label = "CPU Speculative Execution Mitigations"
+type = "enum"
+allowed_values = ["default", "auto", "auto,nosmt"]
+scope = "boot"
+risk = "expert"
+description = "Configures CPU vulnerability mitigations. 'auto,nosmt' also disables Simultaneous Multithreading (Hyper-Threading) for maximum isolation."
+presets = [
+  { value = "default", label = "Distribution default" },
+  { value = "auto", label = "auto – Standard kernel mitigations" },
+  { value = "auto,nosmt", label = "auto,nosmt – Mitigations + disable SMT" },
+]
+
+# --- Power Management & Hardware ---
+
+[[entries]]
+key = "pcie_aspm.policy"
+category = "power"
+label = "PCIe ASPM Policy"
+type = "enum"
+allowed_values = ["default", "performance", "powersave", "powersupersave"]
+scope = "boot"
+risk = "tradeoff"
+description = "PCIe Active State Power Management policy. 'powersave' / 'powersupersave' reduce laptop idle draw; 'performance' minimizes PCIe wake latency."
+presets = [
+  { value = "default", label = "Distribution default" },
+  { value = "performance", label = "performance – Disable ASPM power saving" },
+  { value = "powersave", label = "powersave – Standard PCIe power saving" },
+  { value = "powersupersave", label = "powersupersave – Maximum PCIe power saving" },
+]
+
+[[entries]]
+key = "nmi_watchdog"
+category = "power"
+label = "NMI Hard-Lockup Watchdog"
+type = "int"
+min = 0
+max = 1
+scope = "boot"
+risk = "tradeoff"
+description = "Controls the periodic NMI watchdog interrupt. Disabling it (0) can save power on laptops and reduce jitter, at the cost of lockup diagnostics."
+presets = [
+  { value = "default", label = "Distribution default" },
+  { value = "0", label = "0 – Disabled (lower idle power / less jitter)" },
+  { value = "1", label = "1 – Enabled" },
+]
+
+[[entries]]
+key = "split_lock_detect"
+category = "kernel"
+label = "x86 Split Lock Detection"
+type = "enum"
+allowed_values = ["default", "warn", "fatal", "off"]
+scope = "boot"
+risk = "expert"
+description = "Configures x86 split-lock / bus-lock detection at boot. Prefer runtime `kernel.split_lock_mitigate` unless boot-level control is specifically needed."
+presets = [
+  { value = "default", label = "Distribution default" },
+  { value = "warn", label = "warn – Warn and throttle offending tasks" },
+  { value = "off", label = "off – Disable split-lock detection" },
+]

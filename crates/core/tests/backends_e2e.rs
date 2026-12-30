@@ -682,3 +682,32 @@ fn transaction_runner_e2e_lifo_rollback_on_backend_failure() {
     assert_eq!(sb.read("proc/sys/vm/page-cluster").trim(), "3");
     assert_eq!(sb.read("proc/sys/kernel/split_lock_mitigate").trim(), "1");
 }
+
+#[test]
+fn shipped_profiles_validate_against_shipped_catalogs_and_policy() {
+    let catalog = Catalog::load_from_dir(&repo_data_dir("catalog")).unwrap();
+    assert!(catalog.get(BackendKind::Kargs, "preempt").is_some());
+    assert!(
+        catalog
+            .validate_setting(BackendKind::Kargs, "mitigations", "off")
+            .is_err()
+    );
+
+    let profiles_dir = repo_data_dir("profiles");
+    let empty_user_dir = Path::new("/nonexistent-rigprofiled-user-profiles");
+    let profiles = rigprofiled_core::load_profiles_merged(&profiles_dir, empty_user_dir).unwrap();
+    assert!(profiles.len() >= 4);
+
+    for (name, profile) in &profiles {
+        let policy = PolicyEngine::new(profile.policy_config());
+        let runner = TransactionRunner::new(&catalog, &policy);
+        let warnings = runner
+            .validate(&profile.settings)
+            .unwrap_or_else(|err| panic!("shipped profile `{name}` failed validation: {err}"));
+        assert_eq!(
+            warnings,
+            [] as [String; 0],
+            "shipped profile `{name}` should not emit unsafe override warnings"
+        );
+    }
+}

@@ -12,12 +12,12 @@ type = "enum"
 allowed_values = ["default", "always", "madvise", "never"]
 scope = "runtime_and_boot"
 risk = "safe"
-description = "Režim přidělování Transparent Hugepages. 'madvise' často nabízí dobrý kompromis mezi výkonem a plynulostí."
+description = "Transparent Hugepages allocation mode. 'madvise' often provides a good balance between throughput and smooth latency."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "always", label = "always – Vždy zapnuto" },
- { value = "madvise", label = "madvise – Jen na vyžádání aplikace (vyvážené)" },
- { value = "never", label = "never – Vypnuto (někdy nižší špičky latence)" },
+  { value = "default", label = "Distribution default" },
+  { value = "always", label = "always – Always enabled" },
+  { value = "madvise", label = "madvise – Only when requested by applications (balanced)" },
+  { value = "never", label = "never – Disabled (can reduce latency spikes)" },
 ]
 
 [[entries]]
@@ -29,16 +29,16 @@ type = "enum"
 allowed_values = ["default", "always", "defer", "defer+madvise", "madvise", "never"]
 scope = "runtime_and_boot"
 risk = "tradeoff"
-description = "Jak jádro reaguje, když není dostupná souvislá velká stránka. 'defer+madvise' nebo 'madvise' omezují synchronní záseky."
+description = "Controls how the kernel reacts when a contiguous hugepage is unavailable. 'defer+madvise' or 'madvise' reduces synchronous stalls."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "madvise", label = "madvise – Defragmentovat jen pro MADV_HUGEPAGE" },
- { value = "defer", label = "defer – Odložit na pozadí (khugepaged)" },
- { value = "defer+madvise", label = "defer+madvise – Odložit + madvise" },
- { value = "never", label = "never – Bez synchronní defragmentace" },
+  { value = "default", label = "Distribution default" },
+  { value = "madvise", label = "madvise – Defragment only for MADV_HUGEPAGE" },
+  { value = "defer", label = "defer – Defer defragmentation to khugepaged" },
+  { value = "defer+madvise", label = "defer+madvise – Defer + madvise" },
+  { value = "never", label = "never – Disable synchronous defragmentation" },
 ]
 
-# --- khugepaged (démon správy THP na pozadí) ---
+# --- khugepaged (background THP daemon) ---
 
 [[entries]]
 key = "khugepaged.defrag"
@@ -50,11 +50,11 @@ min = 0
 max = 1
 scope = "runtime_and_boot"
 risk = "tradeoff"
-description = "Zda má vlákno khugepaged na pozadí aktivně defragmentovat paměť pro skládání hugepages."
+description = "Whether the background khugepaged thread actively defragments memory to collapse hugepages."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "0", label = "0 – Vypnuto (nižší zátěž na pozadí)" },
- { value = "1", label = "1 – Zapnuto" },
+  { value = "default", label = "Distribution default" },
+  { value = "0", label = "0 – Disabled (lower background load)" },
+  { value = "1", label = "1 – Enabled" },
 ]
 
 [[entries]]
@@ -67,11 +67,11 @@ min = 128
 max = 16384
 scope = "runtime_and_boot"
 risk = "expert"
-description = "Počet 4KiB stránek, které khugepaged projde během jednoho cyklu skenování."
+description = "Number of 4 KiB pages khugepaged scans during each scan pass."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "4096", label = "4096 – Běžný výchozí základ" },
- { value = "1024", label = "1024 – Menší skeny po dávkách" },
+  { value = "default", label = "Distribution default" },
+  { value = "4096", label = "4096 – Standard kernel baseline" },
+  { value = "1024", label = "1024 – Smaller scan batches" },
 ]
 
 [[entries]]
@@ -84,9 +84,9 @@ min = 1000
 max = 60000
 scope = "runtime_and_boot"
 risk = "expert"
-description = "Prodleva v milisekundách mezi cykly skenování khugepaged."
+description = "Delay in milliseconds between khugepaged scan cycles."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "10000", label = "10000 ms – Běžný výchozí základ" },
- { value = "30000", label = "30000 ms – Méně časté skenování" },
-]  
+  { value = "default", label = "Distribution default" },
+  { value = "10000", label = "10000 ms – Standard kernel baseline" },
+  { value = "30000", label = "30000 ms – Less frequent scanning" },
+]

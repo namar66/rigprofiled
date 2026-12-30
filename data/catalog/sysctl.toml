@@ -1,7 +1,7 @@
 schema_version = 1
 backend = "sysctl"
 
-# --- Paměť a správa swapu ---
+# --- Memory & Swap Management ---
 
 [[entries]]
 key = "vm.swappiness"
@@ -12,13 +12,13 @@ min = 0
 max = 200
 scope = "runtime_and_boot"
 risk = "safe"
-description = "Jak agresivně jádro přesouvá neaktivní stránky paměti do swapu nebo ZRAM."
+description = "Controls how aggressively the kernel swaps anonymous memory pages to disk swap or ZRAM."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "10", label = "10 – Preferovat RAM (diskový swap)" },
- { value = "60", label = "60 – Vyvážené" },
- { value = "150", label = "150 – Agresivní (vhodné pro ZRAM)" },
- { value = "180", label = "180 – Velmi agresivní (čistý ZRAM)" },
+  { value = "default", label = "Distribution default" },
+  { value = "10", label = "10 – Prefer RAM (disk-backed swap)" },
+  { value = "60", label = "60 – Balanced" },
+  { value = "150", label = "150 – Aggressive (well suited for ZRAM)" },
+  { value = "180", label = "180 – Very aggressive (pure ZRAM)" },
 ]
 
 [[entries]]
@@ -30,12 +30,12 @@ min = 0
 max = 16
 scope = "runtime_and_boot"
 risk = "safe"
-description = "Počet stránek čtených ze swapu najednou (mocnina 2). Pro ZRAM bývá nejvhodnější 0."
+description = "Number of pages read from swap at once (power of 2). 0 is typically optimal for ZRAM."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "0", label = "0 – Jedna stránka (ideální pro ZRAM)" },
- { value = "1", label = "1 – Dvě stránky (rychlé NVMe)" },
- { value = "3", label = "3 – Osm stránek (klasický výchozí stav)" },
+  { value = "default", label = "Distribution default" },
+  { value = "0", label = "0 – Single page (ideal for ZRAM)" },
+  { value = "1", label = "1 – Two pages (fast NVMe)" },
+  { value = "3", label = "3 – Eight pages (classic default)" },
 ]
 
 [[entries]]
@@ -47,12 +47,12 @@ min = 65530
 max = 2147483647
 scope = "runtime_and_boot"
 risk = "safe"
-description = "Maximální počet oblastí virtuální paměti na proces. Vyšší hodnota je nutná pro řadu moderních her přes Wine/Proton."
+description = "Maximum number of virtual memory map areas per process. Higher values are required by many modern games running under Wine/Proton."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "262144", label = "262144 – Zvýšený základ" },
- { value = "1048576", label = "1048576 – Herní standard (Steam/Proton)" },
- { value = "2147483642", label = "2147483642 – Maximální běžně používaná hodnota" },
+  { value = "default", label = "Distribution default" },
+  { value = "262144", label = "262144 – Raised baseline" },
+  { value = "1048576", label = "1048576 – Gaming standard (Steam/Proton)" },
+  { value = "2147483642", label = "2147483642 – Highest commonly used value" },
 ]
 
 [[entries]]
@@ -64,11 +64,11 @@ min = 0
 max = 100
 scope = "runtime_and_boot"
 risk = "tradeoff"
-description = "Intenzita proaktivního defragmentování paměti na pozadí. Nižší hodnota může omezit občasné záseky (stuttering)."
+description = "Intensity of proactive background memory compaction. Lower values can reduce occasional latency spikes and stuttering."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "0", label = "0 – Vypnuto (nižší režie na pozadí)" },
- { value = "20", label = "20 – Výchozí jádro" },
+  { value = "default", label = "Distribution default" },
+  { value = "0", label = "0 – Disabled (lower background overhead)" },
+  { value = "20", label = "20 – Kernel default" },
 ]
 
 [[entries]]
@@ -80,14 +80,14 @@ min = 1
 max = 500
 scope = "runtime_and_boot"
 risk = "safe"
-description = "Tendence jádra uvolňovat cache adresářů a inodů. Nižší hodnota zrychluje práci se soubory a spouštění aplikací."
+description = "Kernel tendency to reclaim dentry and inode caches. Lower values keep filesystem metadata cached longer for snappier app launches."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "50", label = "50 – Déle držet cache metadat" },
- { value = "100", label = "100 – Vyvážené" },
+  { value = "default", label = "Distribution default" },
+  { value = "50", label = "50 – Retain metadata cache longer" },
+  { value = "100", label = "100 – Balanced" },
 ]
 
-# --- Jádro a herní kompatibilita ---
+# --- Kernel & Gaming Compatibility ---
 
 [[entries]]
 key = "kernel.split_lock_mitigate"
@@ -98,14 +98,14 @@ min = 0
 max = 1
 scope = "runtime_and_boot"
 risk = "tradeoff"
-description = "Při hodnotě 1 jádro zpomaluje procesy provádějící nezarovnané atomické operace (split locks). Vypnutí může výrazně zlepšit frame pacing u některých her."
+description = "When set to 1, the kernel throttles tasks performing unaligned atomic operations (split locks). Disabling it can significantly improve frame pacing in some games."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "1", label = "1 – Zapnuto (striktní ochrana proti DoS)" },
- { value = "0", label = "0 – Vypnuto (lepší herní odezva)" },
+  { value = "default", label = "Distribution default" },
+  { value = "1", label = "1 – Enabled (strict DoS protection)" },
+  { value = "0", label = "0 – Disabled (smoother gaming frame pacing)" },
 ]
 
-# --- Hardening (bez rozbití desktopu a her) ---
+# --- Hardening (without breaking desktop or gaming) ---
 
 [[entries]]
 key = "kernel.kptr_restrict"
@@ -116,11 +116,11 @@ min = 1
 max = 2
 scope = "runtime_and_boot"
 risk = "safe"
-description = "Skrývá adresy jádra v /proc a logu před neprivilegovanými uživateli."
+description = "Hides kernel addresses in /proc and logs from unprivileged users."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "1", label = "1 – Skrýt pro běžné uživatele" },
- { value = "2", label = "2 – Skrýt vždy (včetně rootu bez omezení)" },
+  { value = "default", label = "Distribution default" },
+  { value = "1", label = "1 – Hide from unprivileged users" },
+  { value = "2", label = "2 – Always hide (including privileged users)" },
 ]
 
 [[entries]]
@@ -132,11 +132,11 @@ min = 0
 max = 1
 scope = "runtime_and_boot"
 risk = "safe"
-description = "Omezuje čtení kernel ring bufferu (dmesg) pro běžné uživatele."
+description = "Restricts unprivileged users from reading the kernel ring buffer (dmesg)."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "0", label = "0 – Volný přístup" },
- { value = "1", label = "1 – Pouze privilegovaní uživatelé" },
+  { value = "default", label = "Distribution default" },
+  { value = "0", label = "0 – Unrestricted access" },
+  { value = "1", label = "1 – Privileged users only" },
 ]
 
 [[entries]]
@@ -148,11 +148,11 @@ min = 1
 max = 3
 scope = "runtime_and_boot"
 risk = "tradeoff"
-description = "Omezuje ladění a čtení paměti jiných procesů. Bezpečný profil drží minimum na 1; hodnota 2 může komplikovat některé debuggery."
+description = "Restricts debugging and inspecting memory of other processes. Minimum is kept at 1; value 2 may interfere with some debuggers."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "1", label = "1 – Pouze potomkovské procesy (doporučeno)" },
- { value = "2", label = "2 – Pouze admin (CAP_SYS_PTRACE)" },
+  { value = "default", label = "Distribution default" },
+  { value = "1", label = "1 – Child processes only (recommended)" },
+  { value = "2", label = "2 – Admin only (CAP_SYS_PTRACE)" },
 ]
 
 [[entries]]
@@ -164,15 +164,15 @@ min = 0
 max = 2
 scope = "runtime_and_boot"
 risk = "tradeoff"
-description = "Ochrana BPF JIT kompilátoru proti spekulativním útokům a sprayingu. Hodnota 2 má drobný výkonnostní dopad na eBPF zátěž."
+description = "Hardens the BPF JIT compiler against JIT spraying and speculative attacks. Value 2 has a minor performance impact on heavy eBPF workloads."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "0", label = "0 – Vypnuto" },
- { value = "1", label = "1 – Pro neprivilegované uživatele" },
- { value = "2", label = "2 – Pro všechny uživatele" },
+  { value = "default", label = "Distribution default" },
+  { value = "0", label = "0 – Disabled" },
+  { value = "1", label = "1 – Unprivileged users only" },
+  { value = "2", label = "2 – All users" },
 ]
 
-# --- Síťová latence a propustnost ---
+# --- Network Latency & Throughput ---
 
 [[entries]]
 key = "net.core.default_qdisc"
@@ -182,12 +182,12 @@ type = "enum"
 allowed_values = ["default", "fq_codel", "fq", "cake"]
 scope = "runtime_and_boot"
 risk = "safe"
-description = "Výchozí algoritmus správy síťových front. Pro BBR se typicky doporučuje 'fq'."
+description = "Default packet queueing discipline. 'fq' is typically recommended alongside BBR."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "fq_codel", label = "fq_codel – Nízká latence (běžný default)" },
- { value = "fq", label = "fq – Fair Queue (vhodné k BBR)" },
- { value = "cake", label = "cake – Proti bufferbloatu" },
+  { value = "default", label = "Distribution default" },
+  { value = "fq_codel", label = "fq_codel – Low latency (common default)" },
+  { value = "fq", label = "fq – Fair Queue (recommended for BBR)" },
+  { value = "cake", label = "cake – Anti-bufferbloat queueing" },
 ]
 
 [[entries]]
@@ -198,11 +198,11 @@ type = "enum"
 allowed_values = ["default", "cubic", "bbr"]
 scope = "runtime_and_boot"
 risk = "safe"
-description = "Algoritmus řízení zahlcení TCP spojení (vyžaduje dostupný modul jádra)."
+description = "TCP congestion control algorithm (requires the corresponding kernel module to be available)."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "cubic", label = "cubic – Klasický stabilní výchozí algoritmus" },
- { value = "bbr", label = "bbr – Lepší propustnost a odezva na ztrátových linkách" },
+  { value = "default", label = "Distribution default" },
+  { value = "cubic", label = "cubic – Classic stable default" },
+  { value = "bbr", label = "bbr – Better throughput and responsiveness on lossy links" },
 ]
 
 [[entries]]
@@ -214,10 +214,10 @@ min = 0
 max = 3
 scope = "runtime_and_boot"
 risk = "safe"
-description = "Umožňuje posílat data už v prvním SYN paketu (1 = klient, 2 = server, 3 = obojí)."
+description = "Allows sending data in the initial SYN packet (1 = client, 2 = server, 3 = both)."
 presets = [
- { value = "default", label = "Výchozí distribuce" },
- { value = "0", label = "0 – Vypnuto" },
- { value = "1", label = "1 – Pouze klient (běžné pro desktop)" },
- { value = "3", label = "3 – Klient i server" },
-]  
+  { value = "default", label = "Distribution default" },
+  { value = "0", label = "0 – Disabled" },
+  { value = "1", label = "1 – Client only (typical for desktop)" },
+  { value = "3", label = "3 – Client and server" },
+]

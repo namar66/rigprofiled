@@ -47,7 +47,10 @@ jobs:
           make install DESTDIR=/tmp/rigprofiled-stage
           test -x /tmp/rigprofiled-stage/usr/bin/rigprofilectl
           test -f /tmp/rigprofiled-stage/usr/share/rigprofiled/catalog/sysctl.toml
+          test -f /tmp/rigprofiled-stage/usr/share/rigprofiled/catalog/kargs.toml
           test -f /tmp/rigprofiled-stage/usr/share/rigprofiled/profiles/gaming-balanced.toml
+          test -f /tmp/rigprofiled-stage/usr/share/rigprofiled/profiles/laptop-powersave.toml
+          test -f /tmp/rigprofiled-stage/usr/share/rigprofiled/profiles/audio-lowlatency.toml
           test -f /tmp/rigprofiled-stage/usr/share/polkit-1/actions/io.github.namar66.rigprofiled.policy
           test -d /tmp/rigprofiled-stage/etc/rigprofiled/profiles
           test -d /tmp/rigprofiled-stage/var/lib/rigprofiled
