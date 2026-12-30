@@ -1,7 +1,5 @@
 use std::collections::BTreeMap;
-use std::fs::{self, File, OpenOptions};
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -9,7 +7,8 @@ use crate::backends::{
     ApplyReport, ApplyScope, Backend, BackendBaseline, BackendCapabilities, BackendError,
     BackendKind, BackendPlan, BaselineEntry, ChangeAction, DefaultSource, SettingDiff,
 };
-use crate::catalog::{Catalog, DEFAULT_VALUE};
+use crate::catalog::{Catalog, DEFAULT_VALUE, is_valid_sysfs_path};
+use crate::fs_util::write_atomic_in_dir;
 
 /// Drop-in filename owned by `rigprofiled`.
 pub const DROPIN_FILENAME: &str = "90-rigprofiled.conf";
@@ -75,7 +74,9 @@ impl SysfsBackend {
         let mut key_paths = BTreeMap::new();
         if let Some(entries) = catalog.entries_for(BackendKind::Sysfs) {
             for (key, entry) in entries {
-                if let Some(path) = &entry.path {
+                if let Some(path) = &entry.path
+                    && is_valid_sysfs_path(path)
+                {
                     key_paths.insert(key.clone(), PathBuf::from(path));
                 }
             }
@@ -89,6 +90,7 @@ impl SysfsBackend {
     }
 
     fn write_sysfs_value(path: &Path, value: &str) -> Result<(), BackendError> {
+        validate_sysfs_value(&path.display().to_string(), value)?;
         let mut payload = value.to_string();
         payload.push('\n');
         fs::write(path, payload).map_err(|source| BackendError::Io {
@@ -171,47 +173,12 @@ impl SysfsBackend {
                 ),
             })?;
 
-        fs::create_dir_all(parent).map_err(|source| BackendError::Io {
-            path: parent.display().to_string(),
-            source,
-        })?;
-
-        let tmp_path = parent.join(format!(".{DROPIN_FILENAME}.tmp.{}", std::process::id()));
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o644)
-            .open(&tmp_path)
-            .map_err(|source| BackendError::Io {
-                path: tmp_path.display().to_string(),
+        write_atomic_in_dir(parent, &self.paths.dropin_path, content.as_bytes(), 0o644).map_err(
+            |(path, source)| BackendError::Io {
+                path: path.display().to_string(),
                 source,
-            })?;
-
-        if let Err(source) = file
-            .write_all(content.as_bytes())
-            .and_then(|()| file.sync_all())
-        {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(BackendError::Io {
-                path: tmp_path.display().to_string(),
-                source,
-            });
-        }
-        drop(file);
-
-        fs::rename(&tmp_path, &self.paths.dropin_path).map_err(|source| {
-            let _ = fs::remove_file(&tmp_path);
-            BackendError::Io {
-                path: self.paths.dropin_path.display().to_string(),
-                source,
-            }
-        })?;
-
-        if let Ok(dir) = File::open(parent) {
-            let _ = dir.sync_all();
-        }
-        Ok(())
+            },
+        )
     }
 
     fn remove_dropin_if_exists(&self) -> Result<(), BackendError> {
@@ -404,6 +371,7 @@ impl Backend for SysfsBackend {
             match diff.action {
                 ChangeAction::Set => {
                     if let Some(val) = &diff.desired {
+                        validate_sysfs_value(&diff.key, val)?;
                         dropin_map.insert(path_str, val.clone());
                         applied_keys.push(diff.key.clone());
                     }
@@ -412,6 +380,7 @@ impl Backend for SysfsBackend {
                     dropin_map.remove(&path_str);
                     restored_keys.push(diff.key.clone());
                     if let Some(base_val) = &diff.baseline {
+                        validate_sysfs_value(&diff.key, base_val)?;
                         restore_runtime.push((path.clone(), base_val.clone()));
                     }
                 }
@@ -493,6 +462,16 @@ impl Backend for SysfsBackend {
             reboot_required: false,
         })
     }
+}
+
+fn validate_sysfs_value(label: &str, value: &str) -> Result<(), BackendError> {
+    if value.is_empty() || value != value.trim() || value.chars().any(char::is_control) {
+        return Err(BackendError::Parse {
+            backend: BackendKind::Sysfs,
+            message: format!("invalid sysfs value for `{label}`"),
+        });
+    }
+    Ok(())
 }
 
 /// Normalizes the contents of a `/sys/` file; for THP enums like `always [madvise] never`, returns `madvise`.

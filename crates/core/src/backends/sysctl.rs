@@ -1,7 +1,5 @@
 use std::collections::BTreeMap;
-use std::fs::{self, File, OpenOptions};
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -9,7 +7,8 @@ use crate::backends::{
     ApplyReport, ApplyScope, Backend, BackendBaseline, BackendCapabilities, BackendError,
     BackendKind, BackendPlan, BaselineEntry, ChangeAction, DefaultSource, SettingDiff,
 };
-use crate::catalog::DEFAULT_VALUE;
+use crate::catalog::{DEFAULT_VALUE, is_valid_catalog_key};
+use crate::fs_util::write_atomic_in_dir;
 
 /// Drop-in filename owned by `rigprofiled`.
 pub const DROPIN_FILENAME: &str = "90-rigprofiled.conf";
@@ -76,16 +75,22 @@ impl SysctlBackend {
         Self { paths }
     }
 
-    fn key_to_proc_path(&self, key: &str) -> PathBuf {
+    fn key_to_proc_path(&self, key: &str) -> Result<PathBuf, BackendError> {
+        if !is_valid_catalog_key(key) {
+            return Err(BackendError::Parse {
+                backend: BackendKind::Sysctl,
+                message: format!("invalid sysctl key `{key}`"),
+            });
+        }
         let mut path = self.paths.proc_sys_root.clone();
         for segment in key.split('.') {
             path.push(segment);
         }
-        path
+        Ok(path)
     }
 
     fn read_proc_key(&self, key: &str) -> Option<String> {
-        let path = self.key_to_proc_path(key);
+        let path = self.key_to_proc_path(key).ok()?;
         let raw = fs::read_to_string(path).ok()?;
         let normalized = raw.split_whitespace().collect::<Vec<_>>().join(" ");
         if normalized.is_empty() {
@@ -96,7 +101,8 @@ impl SysctlBackend {
     }
 
     fn write_proc_key(&self, key: &str, value: &str) -> Result<(), BackendError> {
-        let path = self.key_to_proc_path(key);
+        validate_sysctl_value(key, value)?;
+        let path = self.key_to_proc_path(key)?;
         let mut payload = value.to_string();
         payload.push('\n');
 
@@ -172,47 +178,12 @@ impl SysctlBackend {
                 ),
             })?;
 
-        fs::create_dir_all(parent).map_err(|source| BackendError::Io {
-            path: parent.display().to_string(),
-            source,
-        })?;
-
-        let tmp_path = parent.join(format!(".{DROPIN_FILENAME}.tmp.{}", std::process::id()));
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o644)
-            .open(&tmp_path)
-            .map_err(|source| BackendError::Io {
-                path: tmp_path.display().to_string(),
+        write_atomic_in_dir(parent, &self.paths.dropin_path, content.as_bytes(), 0o644).map_err(
+            |(path, source)| BackendError::Io {
+                path: path.display().to_string(),
                 source,
-            })?;
-
-        if let Err(source) = file
-            .write_all(content.as_bytes())
-            .and_then(|()| file.sync_all())
-        {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(BackendError::Io {
-                path: tmp_path.display().to_string(),
-                source,
-            });
-        }
-        drop(file);
-
-        fs::rename(&tmp_path, &self.paths.dropin_path).map_err(|source| {
-            let _ = fs::remove_file(&tmp_path);
-            BackendError::Io {
-                path: self.paths.dropin_path.display().to_string(),
-                source,
-            }
-        })?;
-
-        if let Ok(dir) = File::open(parent) {
-            let _ = dir.sync_all();
-        }
-        Ok(())
+            },
+        )
     }
 
     fn remove_dropin_if_exists(&self) -> Result<(), BackendError> {
@@ -399,14 +370,18 @@ impl Backend for SysctlBackend {
             match diff.action {
                 ChangeAction::Set => {
                     if let Some(val) = &diff.desired {
+                        let _ = self.key_to_proc_path(&diff.key)?;
+                        validate_sysctl_value(&diff.key, val)?;
                         dropin_map.insert(diff.key.clone(), val.clone());
                         applied_keys.push(diff.key.clone());
                     }
                 }
                 ChangeAction::RestoreDefault => {
+                    let _ = self.key_to_proc_path(&diff.key)?;
                     dropin_map.remove(&diff.key);
                     restored_keys.push(diff.key.clone());
                     if let Some(base_val) = &diff.baseline {
+                        validate_sysctl_value(&diff.key, base_val)?;
                         restore_runtime.push((diff.key.clone(), base_val.clone()));
                     }
                 }
@@ -430,7 +405,7 @@ impl Backend for SysctlBackend {
         self.reload_with_systemd_sysctl(&applied_keys)?;
 
         for (key, base_val) in restore_runtime {
-            if self.key_to_proc_path(&key).exists() {
+            if self.key_to_proc_path(&key)?.exists() {
                 self.write_proc_key(&key, &base_val)?;
             }
         }
@@ -460,7 +435,7 @@ impl Backend for SysctlBackend {
                 continue;
             };
 
-            if self.key_to_proc_path(&key).exists() {
+            if self.key_to_proc_path(&key)?.exists() {
                 self.write_proc_key(&key, &entry.value)?;
                 restored_keys.push(key);
             }
@@ -475,6 +450,16 @@ impl Backend for SysctlBackend {
             reboot_required: false,
         })
     }
+}
+
+fn validate_sysctl_value(key: &str, value: &str) -> Result<(), BackendError> {
+    if value.is_empty() || value != value.trim() || value.chars().any(char::is_control) {
+        return Err(BackendError::Parse {
+            backend: BackendKind::Sysctl,
+            message: format!("invalid sysctl value for `{key}`"),
+        });
+    }
+    Ok(())
 }
 
 fn parse_sysctl_conf(content: &str) -> Vec<(String, String)> {
@@ -532,5 +517,14 @@ mod tests {
         let rendered = SysctlBackend::render_dropin(&map);
         assert!(rendered.contains("-kernel.split_lock_mitigate = 0\n"));
         assert!(rendered.contains("-vm.swappiness = 150\n"));
+    }
+
+    #[test]
+    fn rejects_path_traversal_sysctl_keys() {
+        let backend = SysctlBackend::new();
+        assert!(backend.key_to_proc_path("../etc/passwd").is_err());
+        assert!(backend.key_to_proc_path("/etc/passwd").is_err());
+        assert!(backend.key_to_proc_path("vm..swappiness").is_err());
+        assert!(backend.key_to_proc_path("vm.swappiness").is_ok());
     }
 }

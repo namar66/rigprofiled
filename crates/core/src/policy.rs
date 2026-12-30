@@ -212,24 +212,24 @@ impl<'a> PolicyEngine<'a> {
         entry: &CatalogEntry,
         raw_value: &str,
     ) -> Result<PolicyVerdict, PolicyError> {
-        let value = raw_value.trim();
-
-        if value == DEFAULT_VALUE {
+        if raw_value == DEFAULT_VALUE {
             return Ok(PolicyVerdict::Allowed);
         }
 
+        let value = raw_value.trim();
+        let mut override_warning = None;
+
         if let Some(rule) = self.find_matching_deny_rule(backend, &entry.key, value) {
             if self.config.allow_unsafe_overrides {
-                return Ok(PolicyVerdict::AllowedWithWarning {
-                    reason: format!("unsafe override applied: {}", rule.reason),
+                override_warning = Some(format!("unsafe override applied: {}", rule.reason));
+            } else {
+                return Err(PolicyError::Denied {
+                    backend,
+                    key: entry.key.clone(),
+                    value: value.to_string(),
+                    reason: rule.reason.to_string(),
                 });
             }
-            return Err(PolicyError::Denied {
-                backend,
-                key: entry.key.clone(),
-                value: value.to_string(),
-                reason: rule.reason.to_string(),
-            });
         }
 
         if entry.risk > self.config.max_risk {
@@ -239,6 +239,10 @@ impl<'a> PolicyEngine<'a> {
                 found: entry.risk,
                 max_allowed: self.config.max_risk,
             });
+        }
+
+        if let Some(reason) = override_warning {
+            return Ok(PolicyVerdict::AllowedWithWarning { reason });
         }
 
         Ok(PolicyVerdict::Allowed)
@@ -255,11 +259,11 @@ impl<'a> PolicyEngine<'a> {
         key: &str,
         raw_value: &str,
     ) -> Result<PolicyVerdict, PolicyError> {
-        let value = raw_value.trim();
-
-        if value == DEFAULT_VALUE {
+        if raw_value == DEFAULT_VALUE {
             return Ok(PolicyVerdict::Allowed);
         }
+
+        let value = raw_value.trim();
 
         if let Some(rule) = self.find_matching_deny_rule(backend, key, value) {
             if self.config.allow_unsafe_overrides {
@@ -288,7 +292,13 @@ impl<'a> PolicyEngine<'a> {
             rule.backend == backend
                 && rule.key == key
                 && match rule.matcher {
-                    DenyMatcher::Exact(blocked) => value.eq_ignore_ascii_case(blocked),
+                    DenyMatcher::Exact(blocked) => {
+                        value.eq_ignore_ascii_case(blocked)
+                            || matches!(
+                                (blocked.parse::<i64>(), value.parse::<i64>()),
+                                (Ok(b_int), Ok(v_int)) if b_int == v_int
+                            )
+                    }
                     DenyMatcher::Prefix(prefix) => value
                         .to_ascii_lowercase()
                         .starts_with(&prefix.to_ascii_lowercase()),
@@ -352,6 +362,43 @@ mod tests {
         let err = engine
             .check(BackendKind::Sysfs, &entry, "1024")
             .unwrap_err();
+        assert!(matches!(err, PolicyError::RiskExceeded { .. }));
+    }
+
+    #[test]
+    fn deny_list_blocks_non_canonical_zero_representations() {
+        let engine = PolicyEngine::default();
+        let entry = sample_entry("kernel.kptr_restrict", RiskLevel::Safe);
+        for val in ["0", "00", "+0", "-0", " 0 "] {
+            let err = engine.check(BackendKind::Sysctl, &entry, val).unwrap_err();
+            assert!(
+                matches!(err, PolicyError::Denied { .. }),
+                "expected `{val:?}` to be denied"
+            );
+        }
+    }
+
+    #[test]
+    fn whitespace_padded_default_does_not_bypass_policy() {
+        let engine = PolicyEngine::new(PolicyConfig {
+            max_risk: RiskLevel::Safe,
+            allow_unsafe_overrides: false,
+        });
+        let entry = sample_entry("khugepaged.pages_to_scan", RiskLevel::Expert);
+        for val in [" default ", "default\n", "\tdefault"] {
+            let err = engine.check(BackendKind::Sysfs, &entry, val).unwrap_err();
+            assert!(matches!(err, PolicyError::RiskExceeded { .. }));
+        }
+    }
+
+    #[test]
+    fn unsafe_override_does_not_bypass_max_risk() {
+        let engine = PolicyEngine::new(PolicyConfig {
+            max_risk: RiskLevel::Safe,
+            allow_unsafe_overrides: true,
+        });
+        let entry = sample_entry("kernel.yama.ptrace_scope", RiskLevel::Expert);
+        let err = engine.check(BackendKind::Sysctl, &entry, "0").unwrap_err();
         assert!(matches!(err, PolicyError::RiskExceeded { .. }));
     }
 }

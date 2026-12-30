@@ -1,14 +1,12 @@
 use std::collections::BTreeMap;
-use std::fs::{self, File, OpenOptions};
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
-use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::fs;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::backends::{BackendBaseline, BackendKind};
+use crate::fs_util::write_atomic_in_dir;
 
 /// Default path to the persistent baseline snapshot file.
 pub const DEFAULT_BASELINE_PATH: &str = "/var/lib/rigprofiled/baseline.json";
@@ -187,94 +185,19 @@ fn write_atomic(target_path: &Path, data: &[u8]) -> Result<(), BaselineError> {
             path: target_path.display().to_string(),
         })?;
 
-    fs::create_dir_all(parent).map_err(|source| BaselineError::Io {
-        path: parent.display().to_string(),
-        source,
-    })?;
-
-    let (tmp_path, mut tmp_file) = create_temp_file(parent, target_path)?;
-
-    let write_result = (|| -> Result<(), std::io::Error> {
-        tmp_file.write_all(data)?;
-        tmp_file.sync_all()?;
-        Ok(())
-    })();
-
-    if let Err(source) = write_result {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(BaselineError::Io {
-            path: tmp_path.display().to_string(),
+    write_atomic_in_dir(parent, target_path, data, 0o644).map_err(|(path, source)| {
+        BaselineError::Io {
+            path: path.display().to_string(),
             source,
-        });
-    }
-
-    drop(tmp_file);
-
-    if let Err(source) = fs::rename(&tmp_path, target_path) {
-        let _ = fs::remove_file(&tmp_path);
-        return Err(BaselineError::Io {
-            path: target_path.display().to_string(),
-            source,
-        });
-    }
-
-    sync_dir(parent)?;
-
-    Ok(())
-}
-
-fn create_temp_file(parent: &Path, target_path: &Path) -> Result<(PathBuf, File), BaselineError> {
-    let file_name = target_path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("baseline.json");
-    let pid = std::process::id();
-
-    for attempt in 0_u32..16 {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        let tmp_path = parent.join(format!(".{file_name}.tmp.{pid}.{nanos}.{attempt}"));
-
-        match OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o644)
-            .open(&tmp_path)
-        {
-            Ok(file) => return Ok((tmp_path, file)),
-            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(source) => {
-                return Err(BaselineError::Io {
-                    path: tmp_path.display().to_string(),
-                    source,
-                });
-            }
         }
-    }
-
-    Err(BaselineError::Io {
-        path: parent.display().to_string(),
-        source: std::io::Error::new(
-            std::io::ErrorKind::AlreadyExists,
-            "failed to allocate unique temporary file for atomic baseline write",
-        ),
-    })
-}
-
-fn sync_dir(dir: &Path) -> Result<(), BaselineError> {
-    let dir_file = File::open(dir).map_err(|source| BaselineError::Io {
-        path: dir.display().to_string(),
-        source,
-    })?;
-    dir_file.sync_all().map_err(|source| BaselineError::Io {
-        path: dir.display().to_string(),
-        source,
     })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
     use super::*;
     use crate::backends::{BaselineEntry, DefaultSource};
 

@@ -7,7 +7,7 @@ use crate::backends::{
     ApplyReport, ApplyScope, Backend, BackendBaseline, BackendCapabilities, BackendError,
     BackendKind, BackendPlan, BaselineEntry, ChangeAction, DefaultSource, SettingDiff,
 };
-use crate::catalog::DEFAULT_VALUE;
+use crate::catalog::{DEFAULT_VALUE, is_valid_catalog_key};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum KargsProvider {
@@ -103,6 +103,10 @@ impl KargsBackend {
             return Ok(());
         }
 
+        for (key, maybe_val) in updates {
+            validate_karg_token(key, maybe_val.as_deref())?;
+        }
+
         match provider {
             KargsProvider::RpmOstree => {
                 let mut args = vec!["kargs".to_string()];
@@ -135,6 +139,27 @@ impl KargsBackend {
             }
         }
     }
+}
+
+fn validate_karg_token(key: &str, value: Option<&str>) -> Result<(), BackendError> {
+    if !is_valid_catalog_key(key) {
+        return Err(BackendError::Parse {
+            backend: BackendKind::Kargs,
+            message: format!("invalid kernel argument key `{key}`"),
+        });
+    }
+    if let Some(val) = value
+        && (val.is_empty()
+            || val
+                .chars()
+                .any(|c| c.is_control() || c.is_whitespace() || c == '"' || c == '\''))
+    {
+        return Err(BackendError::Parse {
+            backend: BackendKind::Kargs,
+            message: format!("invalid kernel argument value for `{key}`"),
+        });
+    }
+    Ok(())
 }
 
 impl Backend for KargsBackend {
@@ -351,5 +376,15 @@ mod tests {
         assert_eq!(parsed.get("preempt").map(String::as_str), Some("full"));
         assert_eq!(parsed.get("quiet").map(String::as_str), Some(""));
         assert_eq!(parsed.get("mitigations").map(String::as_str), Some("auto"));
+    }
+
+    #[test]
+    fn rejects_whitespace_and_quote_injection_in_kargs() {
+        assert!(validate_karg_token("preempt", Some("full")).is_ok());
+        assert!(validate_karg_token("preempt", None).is_ok());
+        assert!(validate_karg_token("preempt", Some("full selinux=0")).is_err());
+        assert!(validate_karg_token("preempt", Some("full\nmitigations=off")).is_err());
+        assert!(validate_karg_token("preempt", Some("\"full\"")).is_err());
+        assert!(validate_karg_token("bad=key", Some("1")).is_err());
     }
 }

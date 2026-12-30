@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
+use std::path::{Component, Path};
 
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -197,6 +197,39 @@ pub enum CatalogError {
     },
 }
 
+/// Validates that a catalog key contains only safe ASCII identifier characters
+/// without path traversal, whitespace, control characters, or drop-in delimiters.
+pub(crate) fn is_valid_catalog_key(key: &str) -> bool {
+    !key.is_empty()
+        && !key.starts_with('-')
+        && !key.starts_with('.')
+        && !key.ends_with('.')
+        && !key.contains("..")
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+}
+
+/// Validates that a `sysfs` target path is an absolute path strictly under `/sys/`
+/// with no traversal components, whitespace, or control characters.
+pub(crate) fn is_valid_sysfs_path(path: &str) -> bool {
+    if !path.starts_with("/sys/") || path.len() <= "/sys/".len() {
+        return false;
+    }
+    if path.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return false;
+    }
+    Path::new(path)
+        .components()
+        .all(|c| !matches!(c, Component::ParentDir | Component::CurDir))
+}
+
+fn contains_forbidden_token_chars(value: &str) -> bool {
+    value
+        .chars()
+        .any(|c| c.is_control() || c.is_whitespace() || c == '"' || c == '\'')
+}
+
 impl CatalogEntry {
     /// Validates the structural definition of this catalog entry for `backend`.
     ///
@@ -204,18 +237,21 @@ impl CatalogEntry {
     ///
     /// Returns [`CatalogError::InvalidDefinition`] if required fields or bounds are invalid.
     pub fn validate_definition(&self, backend: BackendKind) -> Result<(), CatalogError> {
-        if self.key.trim().is_empty() {
+        if !is_valid_catalog_key(&self.key) {
             return Err(CatalogError::InvalidDefinition {
                 key: self.key.clone(),
-                reason: "key must not be empty".to_string(),
+                reason: "key must be non-empty ASCII alphanumeric with `.`, `_`, or `-`, without `..` or leading `-`/`.`".to_string(),
             });
         }
 
-        if backend == BackendKind::Sysfs && self.path.as_deref().unwrap_or("").is_empty() {
-            return Err(CatalogError::InvalidDefinition {
-                key: self.key.clone(),
-                reason: "sysfs entry must define a non-empty `path`".to_string(),
-            });
+        if backend == BackendKind::Sysfs {
+            let path = self.path.as_deref().unwrap_or("");
+            if !is_valid_sysfs_path(path) {
+                return Err(CatalogError::InvalidDefinition {
+                    key: self.key.clone(),
+                    reason: "sysfs entry must define a clean absolute path under `/sys/` without `..` or whitespace".to_string(),
+                });
+            }
         }
 
         match self.value_type {
@@ -236,12 +272,27 @@ impl CatalogEntry {
                         reason: "enum entry must define non-empty `allowed_values`".to_string(),
                     });
                 }
+                for allowed in &self.allowed_values {
+                    if allowed.is_empty()
+                        || allowed != allowed.trim()
+                        || allowed.chars().any(char::is_control)
+                        || (matches!(backend, BackendKind::Kargs | BackendKind::Limits)
+                            && contains_forbidden_token_chars(allowed))
+                    {
+                        return Err(CatalogError::InvalidDefinition {
+                            key: self.key.clone(),
+                            reason: format!(
+                                "enum allowed_values entry `{allowed}` contains forbidden characters"
+                            ),
+                        });
+                    }
+                }
             }
             ValueType::String => {}
         }
 
         for preset in &self.presets {
-            self.validate_value(&preset.value)?;
+            self.validate_value_for_backend(backend, &preset.value)?;
         }
 
         Ok(())
@@ -249,28 +300,36 @@ impl CatalogEntry {
 
     /// Validates a raw parameter value against this entry's type and constraints.
     ///
+    /// Rejects leading/trailing whitespace, control characters (including newlines),
+    /// and non-canonical integer representations (such as `"00"` or `"+0"`).
+    ///
     /// # Errors
     ///
     /// Returns [`CatalogError`] if `raw` does not match the entry's type or bounds.
     pub fn validate_value(&self, raw: &str) -> Result<(), CatalogError> {
-        let value = raw.trim();
-
-        if value == DEFAULT_VALUE {
-            return Ok(());
-        }
-
-        if value.is_empty() || value.chars().any(char::is_control) {
+        if raw.is_empty() || raw != raw.trim() || raw.chars().any(char::is_control) {
             return Err(CatalogError::InvalidString {
                 key: self.key.clone(),
             });
         }
 
+        if raw == DEFAULT_VALUE {
+            return Ok(());
+        }
+
         match self.value_type {
             ValueType::Int => {
-                let parsed: i64 = value.parse().map_err(|_| CatalogError::InvalidInt {
+                let parsed: i64 = raw.parse().map_err(|_| CatalogError::InvalidInt {
                     key: self.key.clone(),
-                    value: value.to_string(),
+                    value: raw.to_string(),
                 })?;
+
+                if parsed.to_string() != raw {
+                    return Err(CatalogError::InvalidInt {
+                        key: self.key.clone(),
+                        value: raw.to_string(),
+                    });
+                }
 
                 if let Some(min) = self.min
                     && parsed < min
@@ -297,18 +356,35 @@ impl CatalogEntry {
                 Ok(())
             }
             ValueType::Enum => {
-                if self.allowed_values.iter().any(|v| v == value) {
+                if self.allowed_values.iter().any(|v| v == raw) {
                     Ok(())
                 } else {
                     Err(CatalogError::ValueNotAllowed {
                         key: self.key.clone(),
-                        value: value.to_string(),
+                        value: raw.to_string(),
                         allowed: self.allowed_values.clone(),
                     })
                 }
             }
             ValueType::String => Ok(()),
         }
+    }
+
+    fn validate_value_for_backend(
+        &self,
+        backend: BackendKind,
+        raw: &str,
+    ) -> Result<(), CatalogError> {
+        self.validate_value(raw)?;
+        if raw != DEFAULT_VALUE
+            && matches!(backend, BackendKind::Kargs | BackendKind::Limits)
+            && contains_forbidden_token_chars(raw)
+        {
+            return Err(CatalogError::InvalidString {
+                key: self.key.clone(),
+            });
+        }
+        Ok(())
     }
 }
 
@@ -390,6 +466,7 @@ impl Catalog {
     pub fn insert_backend_catalog(&mut self, cat: BackendCatalog) -> Result<(), CatalogError> {
         let map = self.by_backend.entry(cat.backend).or_default();
         for entry in cat.entries {
+            entry.validate_definition(cat.backend)?;
             if map.contains_key(&entry.key) {
                 return Err(CatalogError::DuplicateKey {
                     backend: cat.backend,
@@ -430,7 +507,150 @@ impl Catalog {
                 backend,
                 key: key.to_string(),
             })?;
-        entry.validate_value(value)?;
+        entry.validate_value_for_backend(backend, value)?;
         Ok(entry)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn int_entry(key: &str, min: i64, max: i64) -> CatalogEntry {
+        CatalogEntry {
+            key: key.to_string(),
+            category: "test".to_string(),
+            label: "Test".to_string(),
+            path: None,
+            value_type: ValueType::Int,
+            min: Some(min),
+            max: Some(max),
+            allowed_values: vec![],
+            scope: ApplyScope::RuntimeAndBoot,
+            risk: RiskLevel::Safe,
+            description: String::new(),
+            presets: vec![],
+        }
+    }
+
+    #[test]
+    fn rejects_unsafe_catalog_keys() {
+        for bad in [
+            "",
+            "../etc/passwd",
+            "/etc/shadow",
+            "vm.swappiness\nkernel.kptr_restrict=0",
+            "vm.swappiness=60",
+            "-vm.swappiness",
+            "vm..swappiness",
+            "vm.swappiness ",
+        ] {
+            let entry = int_entry(bad, 0, 100);
+            assert!(
+                entry.validate_definition(BackendKind::Sysctl).is_err(),
+                "expected key `{bad:?}` to be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_unsafe_sysfs_paths() {
+        for bad_path in [
+            "",
+            "/etc/passwd",
+            "/sys/",
+            "/sys/../etc/passwd",
+            "/sys/kernel/mm/thp - - - - bad",
+            "/sys/kernel/mm/thp\nw /etc/cron.d/x",
+        ] {
+            let mut entry = int_entry("khugepaged.defrag", 0, 1);
+            entry.path = Some(bad_path.to_string());
+            assert!(
+                entry.validate_definition(BackendKind::Sysfs).is_err(),
+                "expected sysfs path `{bad_path:?}` to be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_untrimmed_control_and_non_canonical_int_values() {
+        let entry = int_entry("vm.swappiness", -20, 200);
+        assert!(entry.validate_value("0").is_ok());
+        assert!(entry.validate_value("-10").is_ok());
+        assert!(entry.validate_value("60").is_ok());
+        assert!(entry.validate_value("default").is_ok());
+
+        for bad in [
+            " default ",
+            "default\n",
+            "60\n",
+            " 60",
+            "00",
+            "+0",
+            "-0",
+            "007",
+        ] {
+            assert!(
+                entry.validate_value(bad).is_err(),
+                "expected value `{bad:?}` to be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_whitespace_and_quotes_in_kargs_and_limits_strings() {
+        let mut catalog = Catalog::default();
+        catalog
+            .insert_backend_catalog(BackendCatalog {
+                schema_version: SUPPORTED_SCHEMA_VERSION,
+                backend: BackendKind::Kargs,
+                entries: vec![CatalogEntry {
+                    key: "preempt".to_string(),
+                    category: "kernel".to_string(),
+                    label: "Preempt".to_string(),
+                    path: None,
+                    value_type: ValueType::String,
+                    min: None,
+                    max: None,
+                    allowed_values: vec![],
+                    scope: ApplyScope::Boot,
+                    risk: RiskLevel::Tradeoff,
+                    description: String::new(),
+                    presets: vec![],
+                }],
+            })
+            .unwrap();
+
+        assert!(
+            catalog
+                .validate_setting(BackendKind::Kargs, "preempt", "full")
+                .is_ok()
+        );
+        assert!(
+            catalog
+                .validate_setting(BackendKind::Kargs, "preempt", "full selinux=0")
+                .is_err()
+        );
+        assert!(
+            catalog
+                .validate_setting(BackendKind::Kargs, "preempt", "\"full\"")
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn shipped_catalogs_validate_cleanly() {
+        let catalog_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/catalog");
+        let catalog = Catalog::load_from_dir(&catalog_dir).unwrap();
+        assert!(
+            catalog
+                .get(BackendKind::Sysctl, "kernel.kptr_restrict")
+                .is_some()
+        );
+        assert!(
+            catalog
+                .validate_setting(BackendKind::Sysctl, "kernel.kptr_restrict", "0")
+                .is_err()
+        );
     }
 }
