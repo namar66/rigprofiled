@@ -1,8 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::fs::{self, File, OpenOptions};
-use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
+use std::fs;
 use std::path::PathBuf;
 
 use crate::backends::{
@@ -10,6 +8,7 @@ use crate::backends::{
     BackendKind, BackendPlan, BaselineEntry, ChangeAction, DefaultSource, SettingDiff,
 };
 use crate::catalog::DEFAULT_VALUE;
+use crate::fs_util::write_atomic_in_dir;
 
 /// Drop-in filename owned by `rigprofiled`.
 pub const DROPIN_FILENAME: &str = "90-rigprofiled.conf";
@@ -168,47 +167,12 @@ impl LimitsBackend {
                 ),
             })?;
 
-        fs::create_dir_all(parent).map_err(|source| BackendError::Io {
-            path: parent.display().to_string(),
-            source,
-        })?;
-
-        let tmp_path = parent.join(format!(".{DROPIN_FILENAME}.tmp.{}", std::process::id()));
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o644)
-            .open(&tmp_path)
-            .map_err(|source| BackendError::Io {
-                path: tmp_path.display().to_string(),
+        write_atomic_in_dir(parent, &self.paths.dropin_path, content.as_bytes(), 0o644).map_err(
+            |(path, source)| BackendError::Io {
+                path: path.display().to_string(),
                 source,
-            })?;
-
-        if let Err(source) = file
-            .write_all(content.as_bytes())
-            .and_then(|()| file.sync_all())
-        {
-            let _ = fs::remove_file(&tmp_path);
-            return Err(BackendError::Io {
-                path: tmp_path.display().to_string(),
-                source,
-            });
-        }
-        drop(file);
-
-        fs::rename(&tmp_path, &self.paths.dropin_path).map_err(|source| {
-            let _ = fs::remove_file(&tmp_path);
-            BackendError::Io {
-                path: self.paths.dropin_path.display().to_string(),
-                source,
-            }
-        })?;
-
-        if let Ok(dir) = File::open(parent) {
-            let _ = dir.sync_all();
-        }
-        Ok(())
+            },
+        )
     }
 
     fn remove_dropin_if_exists(&self) -> Result<(), BackendError> {
@@ -338,6 +302,22 @@ impl Backend for LimitsBackend {
     }
 
     fn apply(&self, plan: &BackendPlan) -> Result<ApplyReport, BackendError> {
+        if self.paths.target_domain.is_empty()
+            || self
+                .paths
+                .target_domain
+                .chars()
+                .any(|c| c.is_control() || c.is_whitespace())
+        {
+            return Err(BackendError::Parse {
+                backend: BackendKind::Limits,
+                message: format!(
+                    "invalid limits target domain `{}`",
+                    self.paths.target_domain
+                ),
+            });
+        }
+
         let mut dropin_map = self.read_existing_dropin_map();
         let mut applied_keys = Vec::new();
         let mut restored_keys = Vec::new();
@@ -347,6 +327,14 @@ impl Backend for LimitsBackend {
             match diff.action {
                 ChangeAction::Set => {
                     if let Some(val) = &diff.desired {
+                        if val.is_empty()
+                            || val.chars().any(|c| c.is_control() || c.is_whitespace())
+                        {
+                            return Err(BackendError::Parse {
+                                backend: BackendKind::Limits,
+                                message: format!("invalid limits value for `{}`", diff.key),
+                            });
+                        }
                         dropin_map.insert(diff.key.clone(), val.clone());
                         applied_keys.push(diff.key.clone());
                     }

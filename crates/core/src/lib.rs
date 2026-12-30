@@ -7,6 +7,7 @@ pub mod backends;
 pub mod baseline;
 /// Declarative parameter catalog loading and validation.
 pub mod catalog;
+pub(crate) mod fs_util;
 /// Safety policy engine and hard deny-list enforcement.
 pub mod policy;
 /// TOML profile schema, loading, and merging helpers.
