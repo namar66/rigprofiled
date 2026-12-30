@@ -1,3 +1,6 @@
+//! End-to-end integration tests for all `rigprofiled-core` backends and `TransactionRunner`
+//! using isolated temporary directories via custom `*Paths` configurations.
+
 use std::collections::BTreeMap;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
