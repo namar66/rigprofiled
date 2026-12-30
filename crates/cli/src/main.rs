@@ -1,7 +1,8 @@
 //! `rigprofilectl` CLI for managing `rigprofiled` system profiles.
 
 use std::collections::BTreeMap;
-use std::fs::{File, OpenOptions};
+use std::fs::{File, OpenOptions, Permissions};
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -116,6 +117,7 @@ fn main() -> Result<()> {
         .init();
 
     let cli = Cli::parse();
+    enforce_pkexec_restrictions(&cli, is_pkexec_context())?;
 
     match &cli.command {
         Commands::List => cmd_list(&cli),
@@ -384,8 +386,99 @@ fn load_single_profile(cli: &Cli, name: &str) -> Result<Profile> {
     }
 }
 
+fn is_pkexec_context() -> bool {
+    std::env::var_os("PKEXEC_UID").is_some()
+}
+
+/// Prevents unprivileged callers from redirecting system paths or bypassing safety rules via `pkexec`.
+fn enforce_pkexec_restrictions(cli: &Cli, pkexec_active: bool) -> Result<()> {
+    if !pkexec_active {
+        return Ok(());
+    }
+
+    if cli.catalog_dir != Path::new(DEFAULT_CATALOG_DIR) {
+        bail!("--catalog-dir override is not permitted when running under pkexec");
+    }
+    if cli.profiles_dir != Path::new(SYSTEM_PROFILES_DIR) {
+        bail!("--profiles-dir override is not permitted when running under pkexec");
+    }
+    if cli.user_profiles_dir != Path::new(USER_PROFILES_DIR) {
+        bail!("--user-profiles-dir override is not permitted when running under pkexec");
+    }
+    if cli.baseline_path != Path::new(DEFAULT_BASELINE_PATH) {
+        bail!("--baseline-path override is not permitted when running under pkexec");
+    }
+    if cli.lock_path != Path::new(DEFAULT_LOCK_PATH) {
+        bail!("--lock-path override is not permitted when running under pkexec");
+    }
+    if matches!(
+        cli.command,
+        Commands::Apply {
+            allow_unsafe_overrides: true,
+            ..
+        }
+    ) {
+        bail!("--allow-unsafe-overrides is not permitted when running under pkexec");
+    }
+
+    Ok(())
+}
+
+#[cfg(all(
+    target_os = "linux",
+    any(
+        target_arch = "x86_64",
+        target_arch = "x86",
+        target_arch = "riscv64",
+        target_arch = "loongarch64",
+        target_arch = "s390x"
+    )
+))]
+const O_NOFOLLOW_FLAGS: i32 = 0o400_000;
+
+#[cfg(all(
+    target_os = "linux",
+    any(
+        target_arch = "aarch64",
+        target_arch = "arm",
+        target_arch = "powerpc",
+        target_arch = "powerpc64"
+    )
+))]
+const O_NOFOLLOW_FLAGS: i32 = 0o100_000;
+
+#[cfg(not(all(
+    target_os = "linux",
+    any(
+        target_arch = "x86_64",
+        target_arch = "x86",
+        target_arch = "riscv64",
+        target_arch = "loongarch64",
+        target_arch = "s390x",
+        target_arch = "aarch64",
+        target_arch = "arm",
+        target_arch = "powerpc",
+        target_arch = "powerpc64"
+    )
+)))]
+const O_NOFOLLOW_FLAGS: i32 = 0;
+
 /// Acquires an exclusive lock on the lock file (defaults to `/run/rigprofiled.lock`).
+///
+/// Refuses symlinks and non-regular files and enforces `0o600` permissions.
 fn acquire_lock(lock_path: &Path) -> Result<File> {
+    if let Ok(meta) = std::fs::symlink_metadata(lock_path) {
+        if meta.file_type().is_symlink() {
+            bail!(
+                "refusing to use symlink as lock file `{}`",
+                lock_path.display()
+            );
+        }
+        if !meta.file_type().is_file() {
+            bail!("lock path `{}` is not a regular file", lock_path.display());
+        }
+    }
+
     if let Some(parent) = lock_path.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)
             .with_context(|| format!("failed to create lock directory `{}`", parent.display()))?;
@@ -396,8 +489,25 @@ fn acquire_lock(lock_path: &Path) -> Result<File> {
         .write(true)
         .create(true)
         .truncate(false)
+        .mode(0o600)
+        .custom_flags(O_NOFOLLOW_FLAGS)
         .open(lock_path)
         .with_context(|| format!("failed to open lock file `{}`", lock_path.display()))?;
+
+    let meta = file
+        .metadata()
+        .with_context(|| format!("failed to inspect lock file `{}`", lock_path.display()))?;
+    if !meta.is_file() {
+        bail!("lock path `{}` is not a regular file", lock_path.display());
+    }
+
+    file.set_permissions(Permissions::from_mode(0o600))
+        .with_context(|| {
+            format!(
+                "failed to set permissions on lock file `{}`",
+                lock_path.display()
+            )
+        })?;
 
     file.try_lock_exclusive().with_context(|| {
         format!(
@@ -474,4 +584,82 @@ fn print_json<T: Serialize>(value: &T) -> Result<()> {
     let serialized = serde_json::to_string_pretty(value)?;
     println!("{serialized}");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::symlink;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use super::*;
+
+    fn test_dir(name: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!(
+            "rigprofilectl-{name}-{}-{nanos}",
+            std::process::id()
+        ))
+    }
+
+    #[test]
+    fn pkexec_allows_default_paths_and_normal_apply() {
+        let cli = Cli::try_parse_from(["rigprofilectl", "apply", "gaming-balanced"]).unwrap();
+        assert!(enforce_pkexec_restrictions(&cli, true).is_ok());
+    }
+
+    #[test]
+    fn pkexec_rejects_path_and_unsafe_overrides() {
+        let cases: &[&[&str]] = &[
+            &["rigprofilectl", "--catalog-dir", "/tmp/cat", "list"],
+            &["rigprofilectl", "--profiles-dir", "/tmp/prof", "list"],
+            &["rigprofilectl", "--user-profiles-dir", "/tmp/uprof", "list"],
+            &["rigprofilectl", "--baseline-path", "/tmp/b.json", "status"],
+            &["rigprofilectl", "--lock-path", "/tmp/l.lock", "reset"],
+            &[
+                "rigprofilectl",
+                "apply",
+                "gaming-balanced",
+                "--allow-unsafe-overrides",
+            ],
+        ];
+
+        for args in cases {
+            let cli = Cli::try_parse_from(*args).unwrap();
+            assert!(
+                enforce_pkexec_restrictions(&cli, true).is_err(),
+                "expected `{args:?}` to be rejected under pkexec"
+            );
+            assert!(
+                enforce_pkexec_restrictions(&cli, false).is_ok(),
+                "expected `{args:?}` to be permitted outside pkexec"
+            );
+        }
+    }
+
+    #[test]
+    fn acquire_lock_enforces_mode_contention_and_rejects_symlinks() {
+        let dir = test_dir("lock");
+        std::fs::create_dir_all(&dir).unwrap();
+        let lock_path = dir.join("rigprofiled.lock");
+
+        let lock = acquire_lock(&lock_path).unwrap();
+        let mode = lock.metadata().unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+
+        // Second concurrent lock must fail.
+        assert!(acquire_lock(&lock_path).is_err());
+        drop(lock);
+
+        // Symlink as lock path must be rejected.
+        let target = dir.join("target.txt");
+        std::fs::write(&target, "keep").unwrap();
+        let link = dir.join("link.lock");
+        symlink(&target, &link).unwrap();
+        assert!(acquire_lock(&link).is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
