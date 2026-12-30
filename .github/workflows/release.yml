@@ -1,0 +1,61 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  release:
+    name: Build & Publish Linux Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Verify tag matches Cargo.toml version
+        run: |
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          CARGO_VER="$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)"
+          if [ "${TAG_VER}" != "${CARGO_VER}" ]; then
+            echo "Tag version (${TAG_VER}) does not match Cargo.toml (${CARGO_VER})" >&2
+            exit 1
+          fi
+
+      - name: Run tests
+        run: cargo test --workspace
+
+      - name: Build release binary
+        run: make build
+
+      - name: Package release archive
+        run: |
+          STAGE="/tmp/rigprofiled-release/${GITHUB_REF_NAME}"
+          mkdir -p "${STAGE}" dist
+          make install DESTDIR="${STAGE}"
+          cp LICENSE-MIT LICENSE-APACHE README.md CHANGELOG.md "${STAGE}/"
+          ARCHIVE="rigprofiled-${GITHUB_REF_NAME}-x86_64-unknown-linux-gnu.tar.gz"
+          tar -C /tmp/rigprofiled-release -czf "dist/${ARCHIVE}" "${GITHUB_REF_NAME}"
+          (cd dist && sha256sum "${ARCHIVE}" > SHA256SUMS)
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            dist/rigprofiled-*.tar.gz \
+            dist/SHA256SUMS \
+            --title "rigprofiled ${GITHUB_REF_NAME}" \
+            --generate-notes

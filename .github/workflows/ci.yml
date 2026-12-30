@@ -42,6 +42,18 @@ jobs:
       - name: Build release binaries
         run: cargo build --workspace --release
 
+      - name: Verify staged Makefile install
+        run: |
+          make install DESTDIR=/tmp/rigprofiled-stage
+          test -x /tmp/rigprofiled-stage/usr/bin/rigprofilectl
+          test -f /tmp/rigprofiled-stage/usr/share/rigprofiled/catalog/sysctl.toml
+          test -f /tmp/rigprofiled-stage/usr/share/rigprofiled/profiles/gaming-balanced.toml
+          test -f /tmp/rigprofiled-stage/usr/share/polkit-1/actions/io.github.namar66.rigprofiled.policy
+          test -d /tmp/rigprofiled-stage/etc/rigprofiled/profiles
+          test -d /tmp/rigprofiled-stage/var/lib/rigprofiled
+          make uninstall DESTDIR=/tmp/rigprofiled-stage
+          test ! -e /tmp/rigprofiled-stage/usr/bin/rigprofilectl
+
   deny:
     name: Cargo Deny (licenses, advisories, bans, sources)
     runs-on: ubuntu-latest
