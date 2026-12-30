@@ -1,70 +1,65 @@
 # rigprofiled
 
-Lehký, modulární a **deklarativní** správce systémových profilů pro Linux (inspirovaný projektem `secure-profiled`), napsaný v Rustu s důrazem na bezpečné výchozí hodnoty a plnou vratnost změn.
+A lightweight, modular, and **declarative** system profile manager for Linux (inspired by `secure-profiled`), written in Rust with a focus on safe defaults and full reversibility.
 
-## Klíčové vlastnosti
+## Key Features
 
-- **Striktně deklarativní přepínání profilů:** Při `plan` / `apply` se všechny dříve spravované klíče (zachycené v `baseline.json`), které v novém profilu chybí, automaticky vrátí na výchozí hodnotu distribuce (`default`).
-- **Bezpečné zálohy (baseline) a LIFO rollback:** Před první změnou každého klíče se uloží původní stav do `/var/lib/rigprofiled/baseline.json`. Pokud aplikace některého backendu selže, předchozí změny se automaticky vrátí v opačném pořadí.
-- **Idempotence a dry-run:** Příkaz `plan` ukáže přesný rozdíl oproti aktuálnímu stavu bez jakéhokoliv zápisu do systému. Opakované `apply` stejného profilu neprovede žádné zbytečné změny.
-- **Čistá architektura bez unsafe kódu:** Workspace používá `unsafe_code = "forbid"` a odděluje jádro (`rigprofiled-core`) od CLI (`rigprofilectl`).
+- **Strictly declarative profile switching:** During `plan` / `apply`, any previously managed keys (recorded in `baseline.json`) that are absent from the new profile are automatically restored to the distribution's default value (`default`).
+- **Safe backups (baseline) and LIFO rollback:** Before modifying any key for the first time, its original state is saved to `/var/lib/rigprofiled/baseline.json`. If applying a backend fails, previously applied changes are automatically rolled back in reverse order.
+- **Idempotency and dry-run:** The `plan` command shows the exact diff against the current state without writing anything to the system. Running `apply` repeatedly for the same profile performs no unnecessary changes.
+- **Clean architecture with no unsafe code:** The workspace enforces `unsafe_code = "forbid"` and separates the core library (`rigprofiled-core`) from the CLI (`rigprofilectl`).
 
-## Struktura repozitáře
+## Repository Structure
 
-- `crates/core` (`rigprofiled-core`) – jádro, validace katalogů, bezpečnostní politika, správa `baseline.json`, `TransactionRunner` a 5 backendů:
+- `crates/core` (`rigprofiled-core`) – core logic, catalog validation, security policy, `baseline.json` management, `TransactionRunner`, and 5 backends:
   - `sysctl` (`/etc/sysctl.d/90-rigprofiled.conf`)
   - `sysfs` (`/etc/tmpfiles.d/90-rigprofiled.conf`)
   - `limits` (`/etc/security/limits.d/90-rigprofiled.conf`)
   - `network_resolver` (`/etc/systemd/resolved.conf.d/90-rigprofiled.conf`)
-  - `kargs` (přes `rpm-ostree` nebo `grubby`)
-- `crates/cli` (`rigprofilectl`) – CLI rozhraní s podporou `--json` výstupu
-- `data/catalog/` – TOML katalogy podporovaných parametrů a jejich rozsahů
-- `data/profiles/` – ukázkové profily (`gaming-balanced.toml`, `desktop-hardening.toml`)
-- `data/polkit/` – Polkit politika pro budoucí neprivilegované řízení
+  - `kargs` (via `rpm-ostree` or `grubby`)
+- `crates/cli` (`rigprofilectl`) – CLI interface with `--json` output support
+- `data/catalog/` – TOML catalogs of supported parameters and their valid ranges
+- `data/profiles/` – example profiles (`gaming-balanced.toml`, `desktop-hardening.toml`)
+- `data/polkit/` – Polkit policy for future unprivileged management
 
-## Rychlý start a vývoj
+## Quick Start & Development
 
-### Kompilace a testy (funguje i v neprivilegovaném Podman kontejneru)
+### Building and Testing (works in an unprivileged Podman container as well)
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets
+cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo deny check
 ```
 
-Pro kompilaci release binárky:
+To build the release binary:
 
 ```bash
 cargo build --release
 ```
 
-### Použití CLI (vyžaduje root oprávnění pro zápis změn)
+### CLI Usage (requires root privileges to write system changes)
+
+By default, `rigprofilectl` reads catalogs from `/usr/share/rigprofiled/catalog` and profiles from `/usr/share/rigprofiled/profiles` (with user overrides in `/etc/rigprofiled/profiles`). When running directly from a repository checkout, pass `--catalog-dir data/catalog --profiles-dir data/profiles`.
 
 ```bash
-# Výpis dostupných profilů a aktuálního stavu
+# List available profiles and inspect current status
 ./target/release/rigprofilectl list
 ./target/release/rigprofilectl status
 
-# Dry-run plán (bez změn v systému)
+# Dry-run plan (no changes written to the system)
 sudo ./target/release/rigprofilectl plan gaming-balanced
 
-# Aplikace profilu
+# Apply a profile
 sudo ./target/release/rigprofilectl apply gaming-balanced
 
-# Přepnutí na jiný profil (chybějící klíče z předchozího se vrátí na default)
+# Switch to another profile (keys missing from the new profile revert to default)
 sudo ./target/release/rigprofilectl apply desktop-hardening
 
-# Rollback podle baseline.json / úplný reset
+# Roll back using baseline.json / full reset
 sudo ./target/release/rigprofilectl rollback
 sudo ./target/release/rigprofilectl reset
-```
-
-### End-to-end smoke test (pouze v testovací VM)
-
-```bash
-cargo build --release
-sudo ./vm-smoke-test.sh
 ```
 
 ## License
