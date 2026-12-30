@@ -20,7 +20,9 @@ A lightweight, modular, and **declarative** system profile manager for Linux (in
 - `crates/cli` (`rigprofilectl`) – CLI interface with `--json` output support
 - `data/catalog/` – TOML catalogs of supported parameters and their valid ranges
 - `data/profiles/` – example profiles (`gaming-balanced.toml`, `desktop-hardening.toml`)
-- `data/polkit/` – Polkit policy for future unprivileged management
+- `data/polkit/` – Polkit policy for administrative execution and future D-Bus daemon support
+- `packaging/rpm/` – RPM spec file (`rigprofiled.spec`) for Fedora and RPM-based distributions
+- `scripts/` – end-to-end VM smoke test script (`vm-smoke-test.sh`)
 
 ## Quick Start & Development
 
@@ -30,14 +32,32 @@ A lightweight, modular, and **declarative** system profile manager for Linux (in
 cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 cargo deny check
 ```
 
 To build the release binary:
 
 ```bash
-cargo build --release
+make build
 ```
+
+### Installation & Packaging
+
+Install the release binary, TOML catalogs, built-in profiles, Polkit policy, and required system directories (`/etc/rigprofiled/profiles`, `/var/lib/rigprofiled`):
+
+```bash
+make build
+sudo make install
+```
+
+Standard packaging overrides such as `DESTDIR`, `PREFIX`, `SYSCONFDIR`, and `LOCALSTATEDIR` are supported (for example, `make install DESTDIR=/tmp/stage`). To remove installed files (while keeping `/etc/rigprofiled/profiles` and `/var/lib/rigprofiled/baseline.json`):
+
+```bash
+sudo make uninstall
+```
+
+An RPM spec file is available at `packaging/rpm/rigprofiled.spec`. A source tarball matching the spec's `Source0` layout can be generated with `make dist`.
 
 ### CLI Usage (requires root privileges to write system changes)
 
@@ -45,21 +65,28 @@ By default, `rigprofilectl` reads catalogs from `/usr/share/rigprofiled/catalog`
 
 ```bash
 # List available profiles and inspect current status
-./target/release/rigprofilectl list
-./target/release/rigprofilectl status
+rigprofilectl list
+rigprofilectl status
 
 # Dry-run plan (no changes written to the system)
-sudo ./target/release/rigprofilectl plan gaming-balanced
+sudo rigprofilectl plan gaming-balanced
 
 # Apply a profile
-sudo ./target/release/rigprofilectl apply gaming-balanced
+sudo rigprofilectl apply gaming-balanced
 
 # Switch to another profile (keys missing from the new profile revert to default)
-sudo ./target/release/rigprofilectl apply desktop-hardening
+sudo rigprofilectl apply desktop-hardening
 
 # Roll back using baseline.json / full reset
-sudo ./target/release/rigprofilectl rollback
-sudo ./target/release/rigprofilectl reset
+sudo rigprofilectl rollback
+sudo rigprofilectl reset
+```
+
+### End-to-End Smoke Test (disposable test VM only)
+
+```bash
+make build
+sudo ./scripts/vm-smoke-test.sh
 ```
 
 ## License
