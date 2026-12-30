@@ -1,4 +1,4 @@
-//! CLI rozhraní `rigprofilectl` pro správu systémových profilů `rigprofiled`.
+//! `rigprofilectl` CLI for managing `rigprofiled` system profiles.
 
 use std::collections::BTreeMap;
 use std::fs::{File, OpenOptions};
@@ -25,27 +25,27 @@ const DEFAULT_LOCK_PATH: &str = "/run/rigprofiled.lock";
     about = "Safe, declarative profile manager for Linux desktop and gaming tuning"
 )]
 struct Cli {
-    /// Výstup ve strojově čitelném formátu JSON (vhodné pro GUI a skripty).
+    /// Output in machine-readable JSON format (suitable for GUIs and scripts).
     #[arg(long, global = true)]
     json: bool,
 
-    /// Adresář s TOML katalogy parametrů.
+    /// Directory containing TOML parameter catalogs.
     #[arg(long, global = true, default_value = DEFAULT_CATALOG_DIR)]
     catalog_dir: PathBuf,
 
-    /// Adresář se systémovými (vestavěnými) profily.
+    /// Directory containing system (built-in) profiles.
     #[arg(long, global = true, default_value = SYSTEM_PROFILES_DIR)]
     profiles_dir: PathBuf,
 
-    /// Adresář s uživatelskými profily (přepisují systémové stejného jména).
+    /// Directory containing user profiles (overrides system profiles with the same name).
     #[arg(long, global = true, default_value = USER_PROFILES_DIR)]
     user_profiles_dir: PathBuf,
 
-    /// Cesta k souboru `baseline.json`.
+    /// Path to the `baseline.json` file.
     #[arg(long, global = true, default_value = DEFAULT_BASELINE_PATH)]
     baseline_path: PathBuf,
 
-    /// Cesta k flock zámku proti souběžnému běhu.
+    /// Path to the flock lock file preventing concurrent runs.
     #[arg(long, global = true, default_value = DEFAULT_LOCK_PATH)]
     lock_path: PathBuf,
 
@@ -55,36 +55,36 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Commands {
-    /// Vypíše dostupné profily.
+    /// List available profiles.
     List,
 
-    /// Zobrazí stav baseline snapshotu a detekované backendy.
+    /// Show baseline snapshot status and available profiles.
     Status,
 
-    /// Dry-run: zvaliduje profil a vypíše plánované změny bez zápisu do systému.
+    /// Dry-run: validate a profile and display planned changes without modifying the system.
     Plan {
-        /// Název profilu (např. `gaming-balanced`, `desktop-hardening`).
+        /// Profile name (e.g. `gaming-balanced`, `desktop-hardening`).
         profile: String,
 
-        /// Zobrazí i klíče, které se nemění (`=`).
+        /// Also display unchanged keys (`=`).
         #[arg(long)]
         show_unchanged: bool,
     },
 
-    /// Aplikuje vybraný profil s transakčním LIFO rollbackem při chybě.
+    /// Apply the selected profile with transactional LIFO rollback on error.
     Apply {
-        /// Název profilu.
+        /// Profile name.
         profile: String,
 
-        /// Přepíše omezení z profilu a povolí override deny-listu (používat jen vědomě).
+        /// Override profile restrictions and allow deny-list overrides (use with caution).
         #[arg(long)]
         allow_unsafe_overrides: bool,
     },
 
-    /// Vrátí změny zpět podle uloženého `baseline.json`.
+    /// Revert changes using the stored `baseline.json`.
     Rollback,
 
-    /// Odstraní všechny `90-rigprofiled` drop-iny a obnoví výchozí hodnoty distribuce.
+    /// Remove all `90-rigprofiled` drop-ins and restore distribution defaults.
     Reset,
 }
 
@@ -287,7 +287,7 @@ fn cmd_apply(cli: &Cli, profile_name: &str, force_unsafe: bool) -> Result<()> {
         return Ok(());
     }
 
-    // Uložíme doplněný baseline ještě před prvním zápisem do systému.
+    // Persist the updated baseline before writing any changes to the system.
     baseline
         .save_atomic(&cli.baseline_path)
         .context("failed to save baseline.json before apply")?;
@@ -384,7 +384,7 @@ fn load_single_profile(cli: &Cli, name: &str) -> Result<Profile> {
     }
 }
 
-/// Získá exkluzivní zámek nad `/run/rigprofiled.lock`.
+/// Acquires an exclusive lock on the lock file (defaults to `/run/rigprofiled.lock`).
 fn acquire_lock(lock_path: &Path) -> Result<File> {
     if let Some(parent) = lock_path.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)

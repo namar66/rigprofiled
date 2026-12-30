@@ -4,9 +4,12 @@ use thiserror::Error;
 use crate::backends::BackendKind;
 use crate::catalog::{CatalogEntry, DEFAULT_VALUE, RiskLevel};
 
+/// Configuration controlling risk thresholds and deny-list overrides.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PolicyConfig {
+    /// Maximum allowed [`RiskLevel`] for requested settings.
     pub max_risk: RiskLevel,
+    /// Explicit opt-in allowing unsafe deny-list overrides with a warning.
     pub allow_unsafe_overrides: bool,
 }
 
@@ -19,21 +22,31 @@ impl Default for PolicyConfig {
     }
 }
 
+/// Value matching strategy for a [`DenyRule`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DenyMatcher {
+    /// Matches an exact string value.
     Exact(&'static str),
+    /// Matches any value starting with the given prefix.
     Prefix(&'static str),
+    /// Matches any value for the rule's key.
     AnyValue,
 }
 
+/// Hard safety rule prohibiting a dangerous backend/key/value combination.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DenyRule {
+    /// Backend to which the rule applies.
     pub backend: BackendKind,
+    /// Setting key matched by the rule.
     pub key: &'static str,
+    /// Matcher determining which values are denied.
     pub matcher: DenyMatcher,
+    /// Explanation shown when the rule triggers.
     pub reason: &'static str,
 }
 
+/// Built-in default safety deny-list enforced by [`PolicyEngine`].
 pub const DEFAULT_DENY_RULES: &[DenyRule] = &[
     DenyRule {
         backend: BackendKind::Kargs,
@@ -115,33 +128,51 @@ pub const DEFAULT_DENY_RULES: &[DenyRule] = &[
     },
 ];
 
+/// Errors returned when a setting violates policy rules.
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum PolicyError {
+    /// The setting matched a hard deny-list rule.
     #[error("setting `{backend}:{key}={value}` is blocked by deny-list: {reason}")]
     Denied {
+        /// Target backend.
         backend: BackendKind,
+        /// Denied setting key.
         key: String,
+        /// Denied value.
         value: String,
+        /// Reason the rule denied this value.
         reason: String,
     },
 
+    /// The setting's risk level exceeds the profile's maximum allowed risk.
     #[error(
         "setting `{backend}:{key}` has risk level `{found:?}`, which exceeds policy limit `{max_allowed:?}`"
     )]
     RiskExceeded {
+        /// Target backend.
         backend: BackendKind,
+        /// Setting key.
         key: String,
+        /// Risk level defined in the catalog.
         found: RiskLevel,
+        /// Maximum risk level allowed by the policy configuration.
         max_allowed: RiskLevel,
     },
 }
 
+/// Outcome of evaluating a setting against the policy engine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PolicyVerdict {
+    /// Setting is permitted without warnings.
     Allowed,
-    AllowedWithWarning { reason: String },
+    /// Setting is permitted due to `allow_unsafe_overrides`, accompanied by a warning.
+    AllowedWithWarning {
+        /// Warning message describing the overridden rule.
+        reason: String,
+    },
 }
 
+/// Evaluates settings against risk thresholds and deny-list rules.
 #[derive(Debug, Clone)]
 pub struct PolicyEngine<'a> {
     config: PolicyConfig,
@@ -155,6 +186,7 @@ impl Default for PolicyEngine<'static> {
 }
 
 impl<'a> PolicyEngine<'a> {
+    /// Creates a policy engine using [`DEFAULT_DENY_RULES`].
     #[must_use]
     pub const fn new(config: PolicyConfig) -> PolicyEngine<'static> {
         PolicyEngine {
@@ -163,11 +195,17 @@ impl<'a> PolicyEngine<'a> {
         }
     }
 
+    /// Creates a policy engine with a custom slice of deny-list rules.
     #[must_use]
     pub const fn with_rules(config: PolicyConfig, deny_rules: &'a [DenyRule]) -> Self {
         Self { config, deny_rules }
     }
 
+    /// Checks a cataloged setting's risk level and deny-list rules for `raw_value`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PolicyError`] if the setting exceeds `max_risk` or triggers a deny rule.
     pub fn check(
         &self,
         backend: BackendKind,
@@ -206,6 +244,11 @@ impl<'a> PolicyEngine<'a> {
         Ok(PolicyVerdict::Allowed)
     }
 
+    /// Checks a raw `(backend, key, raw_value)` tuple against the deny-list without risk metadata.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PolicyError::Denied`] if a deny rule matches and unsafe overrides are disabled.
     pub fn check_raw(
         &self,
         backend: BackendKind,

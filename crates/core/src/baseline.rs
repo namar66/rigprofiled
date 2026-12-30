@@ -10,11 +10,14 @@ use thiserror::Error;
 
 use crate::backends::{BackendBaseline, BackendKind};
 
+/// Default path to the persistent baseline snapshot file.
 pub const DEFAULT_BASELINE_PATH: &str = "/var/lib/rigprofiled/baseline.json";
+/// Supported JSON schema version for `baseline.json`.
 pub const BASELINE_SCHEMA_VERSION: u32 = 1;
+/// Path to the procfs file containing the running kernel release string.
 pub const KERNEL_OSRELEASE_PATH: &str = "/proc/sys/kernel/osrelease";
 
-/// Přečte verzi běžícího jádra z `/proc/sys/kernel/osrelease`.
+/// Reads the running kernel release string from `/proc/sys/kernel/osrelease`.
 #[must_use]
 pub fn read_kernel_release() -> Option<String> {
     read_kernel_release_from(Path::new(KERNEL_OSRELEASE_PATH))
@@ -30,9 +33,12 @@ fn read_kernel_release_from(path: &Path) -> Option<String> {
     }
 }
 
+/// Persistent store of captured pre-modification system defaults.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BaselineStore {
+    /// Schema version of the serialized baseline file.
     pub schema_version: u32,
+    /// Per-backend snapshots of captured default values.
     #[serde(default)]
     pub backends: BTreeMap<BackendKind, BackendBaseline>,
 }
@@ -47,11 +53,13 @@ impl Default for BaselineStore {
 }
 
 impl BaselineStore {
+    /// Returns the baseline snapshot for `kind`, if present.
     #[must_use]
     pub fn get(&self, kind: BackendKind) -> Option<&BackendBaseline> {
         self.backends.get(&kind)
     }
 
+    /// Returns a mutable reference to the baseline snapshot for `kind`, inserting an empty one if missing.
     pub fn entry_mut(&mut self, kind: BackendKind) -> &mut BackendBaseline {
         self.backends
             .entry(kind)
@@ -62,6 +70,11 @@ impl BaselineStore {
             })
     }
 
+    /// Loads a baseline snapshot from `path`, returning an empty store if the file does not exist.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BaselineError`] if reading, parsing, or schema validation fails.
     pub fn load_or_default(path: &Path) -> Result<Self, BaselineError> {
         if !path.exists() {
             return Ok(Self::default());
@@ -69,6 +82,11 @@ impl BaselineStore {
         Self::load_from_path(path)
     }
 
+    /// Loads and validates a baseline snapshot from `path`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BaselineError`] if reading, parsing, or schema validation fails.
     pub fn load_from_path(path: &Path) -> Result<Self, BaselineError> {
         let content = fs::read_to_string(path).map_err(|source| BaselineError::Io {
             path: path.display().to_string(),
@@ -92,6 +110,11 @@ impl BaselineStore {
         Ok(store)
     }
 
+    /// Saves the baseline atomically via temporary file, `sync_all()`, `rename()`, and directory `fsync()`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`BaselineError`] if serialization, directory creation, or atomic write fails.
     pub fn save_atomic(&self, path: &Path) -> Result<(), BaselineError> {
         let mut payload =
             serde_json::to_vec_pretty(self).map_err(|source| BaselineError::SerializeJson {
@@ -104,38 +127,56 @@ impl BaselineStore {
     }
 }
 
+/// Errors returned when loading or saving `baseline.json`.
 #[derive(Debug, Error)]
 pub enum BaselineError {
+    /// A filesystem I/O operation failed.
     #[error("I/O error on baseline `{path}`: {source}")]
     Io {
+        /// Path involved in the failed operation.
         path: String,
+        /// Underlying I/O error.
         #[source]
         source: std::io::Error,
     },
 
+    /// Deserializing the baseline JSON file failed.
     #[error("failed to parse JSON baseline `{path}`: {source}")]
     ParseJson {
+        /// Path to the baseline file.
         path: String,
+        /// Underlying JSON parse error.
         #[source]
         source: serde_json::Error,
     },
 
+    /// Serializing the baseline store to JSON failed.
     #[error("failed to serialize JSON baseline `{path}`: {source}")]
     SerializeJson {
+        /// Target baseline file path.
         path: String,
+        /// Underlying JSON serialization error.
         #[source]
         source: serde_json::Error,
     },
 
+    /// The baseline file specifies an unsupported `schema_version`.
     #[error("unsupported baseline schema version {found} in `{path}` (expected {expected})")]
     UnsupportedSchema {
+        /// Path to the baseline file.
         path: String,
+        /// Schema version found in the file.
         found: u32,
+        /// Expected schema version.
         expected: u32,
     },
 
+    /// The target baseline path does not have a parent directory.
     #[error("baseline path `{path}` has no parent directory")]
-    MissingParentDir { path: String },
+    MissingParentDir {
+        /// Invalid target path.
+        path: String,
+    },
 }
 
 fn write_atomic(target_path: &Path, data: &[u8]) -> Result<(), BaselineError> {

@@ -11,20 +11,23 @@ use crate::backends::{
 };
 use crate::catalog::DEFAULT_VALUE;
 
-/// Název drop-in souboru vlastněného `rigprofiled`.
+/// Drop-in filename owned by `rigprofiled`.
 pub const DROPIN_FILENAME: &str = "90-rigprofiled.conf";
 
-/// Výchozí cesta ke spravovanému `limits.d` souboru.
+/// Default path to the managed `limits.d` drop-in file.
 pub const DEFAULT_DROPIN_PATH: &str = "/etc/security/limits.d/90-rigprofiled.conf";
 
-/// Výchozí cílová doména pro uživatelské limity (skupina běžných desktopových správců).
+/// Default target domain for user limits (standard desktop administrator group).
 pub const DEFAULT_TARGET_DOMAIN: &str = "@wheel";
 
-/// Konfigurovatelné cesty pro `LimitsBackend`.
+/// Configurable filesystem paths and target domain for [`LimitsBackend`].
 #[derive(Debug, Clone)]
 pub struct LimitsPaths {
+    /// Path to the managed `90-rigprofiled.conf` drop-in file.
     pub dropin_path: PathBuf,
+    /// Directory containing `limits.d` configuration files.
     pub limits_d_dir: PathBuf,
+    /// Domain column written into `limits.conf` entries (e.g. `@wheel`).
     pub target_domain: String,
 }
 
@@ -38,7 +41,7 @@ impl Default for LimitsPaths {
     }
 }
 
-/// Mapování logického klíče z `limits.toml` na `(type, item)` pro `limits.conf`.
+/// Maps a logical key from `limits.toml` to a `(type, item)` pair for `limits.conf`.
 fn map_limit_key(key: &str) -> Option<(&'static str, &'static str)> {
     match key {
         "limits.nofile_soft" => Some(("soft", "nofile")),
@@ -50,7 +53,7 @@ fn map_limit_key(key: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
-/// Opačné mapování `(type, item)` -> logický klíč z katalogu.
+/// Reverse-maps a `(type, item)` pair back to a logical catalog key.
 fn reverse_map_limit(limit_type: &str, item: &str) -> Option<&'static str> {
     match (limit_type, item) {
         ("soft", "nofile") => Some("limits.nofile_soft"),
@@ -62,18 +65,20 @@ fn reverse_map_limit(limit_type: &str, item: &str) -> Option<&'static str> {
     }
 }
 
-/// Backend pro správu `pam_limits` drop-inu.
+/// Backend for managing `pam_limits` resource limits via a `limits.d` drop-in.
 #[derive(Debug, Clone, Default)]
 pub struct LimitsBackend {
     paths: LimitsPaths,
 }
 
 impl LimitsBackend {
+    /// Creates a new backend using standard system paths.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Creates a new backend using custom paths (useful for testing).
     #[must_use]
     pub fn with_paths(paths: LimitsPaths) -> Self {
         Self { paths }

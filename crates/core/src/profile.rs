@@ -10,29 +10,32 @@ use crate::catalog::RiskLevel;
 use crate::policy::PolicyConfig;
 use crate::transaction::ProfileSettings;
 
-/// Aktuálně podporovaná verze formátu profilů.
+/// Currently supported profile TOML schema version.
 pub const PROFILE_SCHEMA_VERSION: u32 = 1;
 
-/// Výchozí cesta k vestavěným (read-only) profilům balíčku.
+/// Default directory for packaged (read-only) system profiles.
 pub const SYSTEM_PROFILES_DIR: &str = "/usr/share/rigprofiled/profiles";
 
-/// Výchozí cesta k uživatelským profilům.
+/// Default directory for administrator/user-defined profiles.
 pub const USER_PROFILES_DIR: &str = "/etc/rigprofiled/profiles";
 
-/// Deklarativní profil systému v TOML formátu.
+/// Declarative system tuning profile loaded from TOML.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Profile {
+    /// Schema version of the profile file.
     pub schema_version: u32,
+    /// Unique profile identifier.
     pub name: String,
+    /// Human-readable description of the profile's intent.
     #[serde(default)]
     pub description: String,
-    /// Maximální povolená úroveň rizika pro tento profil (`safe`, `tradeoff`, `expert`).
+    /// Maximum allowed risk level for settings in this profile (`safe`, `tradeoff`, `expert`).
     #[serde(default = "default_max_risk")]
     pub max_risk: RiskLevel,
-    /// Explicitní opt-in pro override pravidel deny-listu (standardně `false`).
+    /// Explicit opt-in allowing unsafe deny-list overrides (defaults to `false`).
     #[serde(default)]
     pub allow_unsafe_overrides: bool,
-    /// Nastavení seskupená podle backendu (`[settings.sysctl]`, `[settings.sysfs]`, ...).
+    /// Desired settings grouped by backend (`[settings.sysctl]`, `[settings.sysfs]`, ...).
     #[serde(default)]
     pub settings: ProfileSettings,
 }
@@ -41,43 +44,64 @@ const fn default_max_risk() -> RiskLevel {
     RiskLevel::Tradeoff
 }
 
-/// Chyby při načítání nebo serializaci profilu.
+/// Errors returned when loading or serializing profiles.
 #[derive(Debug, Error)]
 pub enum ProfileError {
+    /// A filesystem I/O operation failed.
     #[error("I/O error reading profile `{path}`: {source}")]
     Io {
+        /// Path involved in the failed operation.
         path: String,
+        /// Underlying I/O error.
         #[source]
         source: std::io::Error,
     },
 
+    /// Parsing a profile TOML file failed.
     #[error("failed to parse TOML profile `{path}`: {source}")]
     ParseToml {
+        /// Path to the profile file.
         path: String,
+        /// Underlying TOML parse error.
         #[source]
         source: toml::de::Error,
     },
 
+    /// Serializing a profile to TOML failed.
     #[error("failed to serialize TOML profile `{name}`: {source}")]
     SerializeToml {
+        /// Profile name being serialized.
         name: String,
+        /// Underlying TOML serialization error.
         #[source]
         source: toml::ser::Error,
     },
 
+    /// The profile file specifies an unsupported `schema_version`.
     #[error("unsupported profile schema version {found} in `{path}` (expected {expected})")]
     UnsupportedSchema {
+        /// Path to the profile file.
         path: String,
+        /// Schema version found in the file.
         found: u32,
+        /// Expected schema version.
         expected: u32,
     },
 
+    /// The profile `name` field is empty or whitespace-only.
     #[error("profile name in `{path}` must not be empty")]
-    EmptyName { path: String },
+    EmptyName {
+        /// Path to the invalid profile file.
+        path: String,
+    },
 }
 
 impl Profile {
-    /// Načte a zkontroluje hlavičku jednoho TOML profilu.
+    /// Loads and validates the header of a single TOML profile file.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProfileError`] if reading, parsing, or header validation fails.
     pub fn load_from_path(path: &Path) -> Result<Self, ProfileError> {
         let content = fs::read_to_string(path).map_err(|source| ProfileError::Io {
             path: path.display().to_string(),
@@ -106,7 +130,11 @@ impl Profile {
         Ok(profile)
     }
 
-    /// Serializuje profil zpět do TOML (např. pro export nebo ukládání z budoucího GUI).
+    /// Serializes this profile back into a pretty-printed TOML string.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ProfileError::SerializeToml`] if TOML serialization fails.
     pub fn to_toml_string(&self) -> Result<String, ProfileError> {
         toml::to_string_pretty(self).map_err(|source| ProfileError::SerializeToml {
             name: self.name.clone(),
@@ -114,7 +142,7 @@ impl Profile {
         })
     }
 
-    /// Vrátí `PolicyConfig` odvozený z metadat tohoto profilu.
+    /// Returns a [`PolicyConfig`] derived from this profile's metadata.
     #[must_use]
     pub const fn policy_config(&self) -> PolicyConfig {
         PolicyConfig {
@@ -123,15 +151,20 @@ impl Profile {
         }
     }
 
-    /// Vrátí nastavení pro konkrétní backend, pokud je v profilu definováno.
+    /// Returns the settings map for `backend`, if defined in this profile.
     #[must_use]
     pub fn settings_for(&self, backend: BackendKind) -> Option<&BTreeMap<String, String>> {
         self.settings.get(&backend)
     }
 }
 
-/// Načte všechny profily ze systémového a uživatelského adresáře.
-/// Uživatelské profily (`/etc/rigprofiled/profiles/`) přepisují vestavěné se stejným `name`.
+/// Loads all profiles from `system_dir` and `user_dir`, merging them by name.
+///
+/// Profiles in `user_dir` override profiles in `system_dir` with the same `name`.
+///
+/// # Errors
+///
+/// Returns [`ProfileError`] if reading either directory or parsing any profile fails.
 pub fn load_profiles_merged(
     system_dir: &Path,
     user_dir: &Path,
