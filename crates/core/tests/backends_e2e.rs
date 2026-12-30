@@ -606,7 +606,7 @@ fn transaction_runner_e2e_declarative_profile_switching_and_rollback() {
         sysctl_plan
             .diffs
             .iter()
-            .any(|d| { d.key == "vm.page-cluster" && d.action == ChangeAction::RestoreDefault })
+            .any(|d| d.key == "vm.page-cluster" && d.action == ChangeAction::RestoreDefault)
     );
 
     baseline.save_atomic(&baseline_path).unwrap();
@@ -664,7 +664,7 @@ fn transaction_runner_e2e_lifo_rollback_on_backend_failure() {
             ..
         } => {
             assert_eq!(failed_backend, BackendKind::NetworkResolver);
-            assert!(rollback_errors.is_empty());
+            assert_eq!(rollback_errors, [] as [String; 0]);
         }
         other => panic!("expected ApplyFailedWithRollback, got {other:?}"),
     }
